@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="vi" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MANPOWER PRO — Quản lý Nhân sự & Biến động Nhân lực Dự án</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script>tailwind.config = { darkMode: 'class' };</script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,.45); border-radius: 9999px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-fade { animation: fadeIn 0.16s ease-out; }
+
+    #printReportArea { display: none; }
+    .report-sheet { background: #fff; color: #0f172a; font-family: Arial, "Segoe UI", sans-serif; line-height: 1.38; }
+    .report-header { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 10px; }
+    .report-logo { max-width: 92px; max-height: 56px; object-fit: contain; }
+    .report-logo-badge { width: 48px; height: 48px; border-radius: 8px; background: #1e3a8a; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; flex-shrink: 0; }
+    .report-meta-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; font-size: 11px; margin-bottom: 10px; }
+    .report-kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .kpi-card { border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 6px; padding: 7px 8px; text-align: center; }
+    .report-sec-title { font-size: 11.5px; font-weight: 700; color: #1e3a8a; text-transform: uppercase; margin: 10px 0 5px; }
+    .report-table { width: 100%; border-collapse: collapse; font-size: 10.5px; margin-bottom: 10px; }
+    .report-table th, .report-table td { border: 1px solid #475569; padding: 4px 5px; vertical-align: middle; }
+    .report-table thead th { background: #e2e8f0; color: #0f172a; font-weight: 700; }
+    .report-table tfoot td { background: #eff6ff; font-weight: 700; }
+    .report-ai-box { border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 6px; padding: 8px 12px; font-size: 10.5px; margin-bottom: 10px; }
+    .report-signatures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 18px; text-align: center; font-size: 11px; }
+    .sig-space { height: 52px; }
+    .cell-ok { background: #dcfce7 !important; color: #166534 !important; font-weight: 700; }
+    .cell-warn { background: #fef3c7 !important; color: #92400e !important; font-weight: 700; }
+    .cell-bad { background: #fee2e2 !important; color: #991b1b !important; font-weight: 700; }
+
+    @media print {
+      body { background: #fff !important; color: #0f172a !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .no-print, #appShell, #gsPortalShell, #modalBackdrop, #toastContainer { display: none !important; }
+      #printReportArea { display: block !important; width: 100% !important; }
+      .report-table thead { display: table-header-group; }
+      .report-table tfoot { display: table-row-group; }
+      .report-table tr, .kpi-card, .report-block, .report-ai-box, .report-signatures { break-inside: avoid; page-break-inside: avoid; }
+      body.print-portrait .report-table { font-size: 9pt; }
+      body.print-landscape .report-table { font-size: 7.8pt; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 antialiased">
+
+  <!-- CHẾ ĐỘ GỌN CHO GIÁM SÁT (?role=gs) -->
+  <div id="gsPortalShell" class="hidden min-h-screen max-w-2xl mx-auto p-4 pb-24 space-y-4 no-print">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shrink-0">GS</div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold text-blue-600 uppercase">Cổng Chấm Quân Giám Sát</div>
+          <div id="gsProjectTitle" class="text-sm font-bold truncate">MANPOWER PRO</div>
+        </div>
+      </div>
+      <button id="gsRefreshBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold shrink-0">↻ Tải mới</button>
+    </div>
+
+    <div id="gsGasWarning" class="hidden p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
+      Chưa phát hiện link Google Apps Script (GAS). Số liệu sẽ lưu tạm trên máy; hãy dùng nút <b>Copy link cho Giám sát</b> từ Tab 5 để tự đồng bộ.
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+      <div><label class="block font-semibold mb-1">Ngày chấm quân *</label><input id="gsDateInput" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold" /></div>
+      <div><label class="block font-semibold mb-1">Họ tên Giám sát *</label><input id="gsNameInput" type="text" placeholder="VD: KS. Nguyễn Văn A" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+      <div><label class="block font-semibold mb-1">Khu vực phụ trách *</label><input id="gsAreaInput" type="text" list="gsAreaOptions" placeholder="VD: Tháp A - Kết cấu" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+        <datalist id="gsAreaOptions">
+          <option value="Tháp A - Kết cấu"></option>
+          <option value="Tháp A - Hoàn thiện"></option>
+          <option value="Tháp B - Kết cấu"></option>
+          <option value="Khối đế & Hầm B1"></option>
+          <option value="Hệ thống M&E / PCCC"></option>
+          <option value="Mặt dựng & Hạ tầng"></option>
+        </datalist>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="block font-semibold mb-1">Ca</label><select id="gsShiftInput" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"><option>Ca ngày</option><option>Ca đêm</option><option>Tăng ca</option></select></div>
+        <div><label class="block font-semibold mb-1">Thời tiết</label><input id="gsWeatherInput" type="text" value="Nắng ráo" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <span class="text-xs font-bold">Nhập quân số các đơn vị tại khu vực</span>
+        <span id="gsTotalBadge" class="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 text-xs font-bold">Tổng TT: 0</span>
+      </div>
+      <div id="gsUnitsList" class="divide-y divide-slate-100 dark:divide-slate-800"></div>
+    </div>
+
+    <button id="gsSubmitBtn" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-md transition">
+      Gửi số liệu chờ Bộ phận An toàn (HSE) duyệt
+    </button>
+
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+      <div class="text-xs font-bold">Trạng thái đã gửi trong ngày</div>
+      <div id="gsSubmittedList" class="space-y-2 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- GIAO DIỆN CHÍNH (BAN CHỈ HUY / HSE / PM) -->
+  <div id="appShell" class="min-h-screen flex no-print">
+    <div id="sidebarOverlay" class="fixed inset-0 bg-slate-900/60 z-40 hidden lg:hidden"></div>
+
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 shrink-0">
+      <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs">MP</div>
+          <div>
+            <div class="font-bold text-sm leading-tight">MANPOWER PRO</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Nhân lực Công trường</div>
+          </div>
+        </div>
+        <button id="closeSidebarBtn" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Đóng menu">✕</button>
+      </div>
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Dự án đang quản lý</div>
+        <div id="sidebarProjectName" class="text-xs font-semibold truncate mt-0.5">Khu Đô Thị Ven Sông — GĐ 1</div>
+      </div>
+      <nav id="mainNav" class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <button data-tab="dashboard" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition"><span>1. Tổng quan & Biến động</span></button>
+        <button data-tab="directory" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition"><span>2. Cơ cấu & Danh bạ</span></button>
+        <button data-tab="dailyLogs" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition">
+          <span>3. Nhật ký & Duyệt HSE</span>
+          <span id="navPendingBadge" class="hidden px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold">0</span>
+        </button>
+        <button data-tab="evaluations" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition"><span>4. Đánh giá & Xếp hạng</span></button>
+        <button data-tab="settings" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition"><span>5. Báo cáo & Cài đặt</span></button>
+      </nav>
+      <div class="p-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 flex items-center justify-between gap-2">
+        <span>Bản 2B + GS/HSE</span>
+        <span id="syncStatusBadge" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 font-semibold truncate">Offline</span>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="app-topbar sticky top-0 z-30 h-16 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 lg:px-6 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="openSidebarBtn" class="lg:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Mở menu">☰</button>
+          <div class="min-w-0">
+            <h1 id="topbarTitle" class="text-base lg:text-lg font-bold truncate">Tổng quan & Biến động</h1>
+            <p id="topbarDate" class="text-xs text-slate-500 dark:text-slate-400 truncate"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="topAiAnalyzeBtn" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold transition">✨ AI Phân tích</button>
+          <button id="quickDailyBtn" class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition">Chấm quân hôm nay</button>
+          <button id="themeToggleBtn" class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Chuyển Sáng / Tối">
+            <span id="themeIconText">🌙</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto space-y-6">
+        <!-- TAB 1: DASHBOARD -->
+        <section id="tab-dashboard" class="tab-panel active animate-fade space-y-5">
+          <div id="kpiGrid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"></div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="text-xs font-semibold text-slate-500">Khoảng thời gian biểu đồ:</span>
+              <select id="dashRangeFilter" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
+                <option value="7">7 ngày gần nhất</option>
+                <option value="14" selected>14 ngày gần nhất</option>
+                <option value="30">30 ngày gần nhất</option>
+                <option value="month">Theo tháng cụ thể</option>
+              </select>
+              <input id="dashMonthFilter" type="month" class="hidden px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <div id="dashRangeInfo" class="text-xs text-slate-500 font-medium"></div>
+              <button id="dashAiAnalyzeBtn" class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold transition">✨ AI Phân tích biến động kỳ này</button>
+            </div>
+          </div>
+
+          <div id="aiInsightsCard" class="hidden bg-gradient-to-br from-purple-50/80 to-blue-50/70 dark:from-purple-950/30 dark:to-slate-900 rounded-2xl border border-purple-200 dark:border-purple-800/70 p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-bold text-purple-900 dark:text-purple-200">✨ Kết quả AI Phân tích Biến động &amp; Gợi ý Nhận xét</h2>
+                <p id="aiMetaInfo" class="text-xs text-slate-500 dark:text-slate-400">Tích chọn nhận xét để chèn trực tiếp vào Báo cáo Word / In A4</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="aiSelectedCountBadge" class="px-2.5 py-1 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300 text-xs font-semibold">Đã chọn: 0</span>
+                <button id="aiClearBtn" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold">Ẩn</button>
+              </div>
+            </div>
+            <div id="aiSummaryText" class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed"></div>
+            <div id="aiCheckList" class="space-y-2"></div>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+            <div class="xl:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+              <h2 class="text-sm font-bold">Biến động tổng quân số Kế hoạch vs Thực tế theo ngày</h2>
+              <p class="text-xs text-slate-500 mb-3">Biểu đồ đường (Line) theo dõi xu hướng huy động nhân lực</p>
+              <div class="relative h-72 w-full"><canvas id="canvasTrendLine"></canvas></div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+              <h2 class="text-sm font-bold">Cơ cấu nhân lực theo 5 nhóm đối tượng</h2>
+              <p class="text-xs text-slate-500 mb-3">Tỷ trọng hồ sơ theo CĐT, NTC, NTP, Tổ đội, Công nhân</p>
+              <div class="relative h-72 w-full"><canvas id="canvasGroupStructure"></canvas></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+              <h2 class="text-sm font-bold">So sánh Kế hoạch vs Thực tế theo NTP / Tổ đội</h2>
+              <p class="text-xs text-slate-500 mb-3">Biểu đồ cột nhóm (Grouped Bar) — trung bình/ngày trong kỳ lọc</p>
+              <div class="relative h-72 w-full"><canvas id="canvasUnitCompare"></canvas></div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+              <h2 class="text-sm font-bold">So sánh điểm đánh giá trung bình NTP / Tổ đội</h2>
+              <p class="text-xs text-slate-500 mb-3">Điểm trọng số (Thang 10) phân màu theo xếp loại A / B / C / D</p>
+              <div class="relative h-72 w-full"><canvas id="canvasEvalScore"></canvas></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-bold flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Cảnh báo đơn vị hụt quân (&lt; 95%)</h2>
+                <button data-goto="dailyLogs" class="text-xs font-semibold text-blue-600 hover:underline">Mở nhật ký &rarr;</button>
+              </div>
+              <div id="shortageAlertsList" class="space-y-2"></div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-bold flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Cảnh báo thẻ ATLĐ (quá hạn / còn &le; 30 ngày)</h2>
+                <button data-goto="directory" class="text-xs font-semibold text-blue-600 hover:underline">Mở danh bạ &rarr;</button>
+              </div>
+              <div id="safetyAlertsList" class="space-y-2"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: DIRECTORY -->
+        <section id="tab-directory" class="tab-panel animate-fade space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex flex-wrap p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 gap-1">
+              <button data-dir-view="tree" class="dir-subtab px-3.5 py-2 rounded-lg text-xs font-semibold transition">Sơ đồ phân cấp</button>
+              <button data-dir-view="units" class="dir-subtab px-3.5 py-2 rounded-lg text-xs font-semibold transition">Đơn vị / Tổ đội (4 nhóm)</button>
+              <button data-dir-view="personnel" class="dir-subtab px-3.5 py-2 rounded-lg text-xs font-semibold transition">Nhân sự & Công nhân (5 nhóm)</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="openTsvPersonnelBtn" class="px-3.5 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-xs font-semibold">Dán nhanh từ Excel (TSV)</button>
+              <button id="addUnitBtn" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">+ Thêm Đơn vị</button>
+              <button id="addPersonnelBtn" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">+ Thêm Nhân sự</button>
+            </div>
+          </div>
+
+          <div id="dirTreeView" class="space-y-4">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div><h2 class="text-sm font-bold">Cây tổ chức: Chủ đầu tư &rarr; Nhà thầu chính &rarr; Nhà thầu phụ / Tổ đội &rarr; Công nhân</h2></div>
+              <div id="groupCountsBar" class="flex flex-wrap gap-1.5 text-[11px] font-semibold"></div>
+            </div>
+            <div id="hierarchyTreeContainer" class="space-y-3"></div>
+          </div>
+
+          <div id="dirUnitsView" class="space-y-4 hidden">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap gap-3">
+              <input id="unitSearchInput" type="text" placeholder="Tìm không dấu: tên đơn vị, đầu mối, phạm vi..." class="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              <select id="unitGroupFilter" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                <option value="ALL">Tất cả 4 cấp đơn vị</option><option value="CHU_DAU_TU">Chủ đầu tư</option><option value="NHA_THAU_CHINH">Nhà thầu chính</option><option value="NHA_THAU_PHU">Nhà thầu phụ</option><option value="TO_DOI">Tổ đội</option>
+              </select>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                  <tr><th class="py-3 px-4">Đơn vị / Tổ đội</th><th class="py-3 px-4">Phân nhóm</th><th class="py-3 px-4">Đầu mối & SĐT</th><th class="py-3 px-4">Phạm vi</th><th class="py-3 px-4 text-right">Quân số KH</th><th class="py-3 px-4">Trạng thái</th><th class="py-3 px-4 text-right">Thao tác</th></tr>
+                </thead>
+                <tbody id="unitsTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="dirPersonnelView" class="space-y-4 hidden">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap gap-3">
+              <input id="personSearchInput" type="text" placeholder="Tìm không dấu: họ tên, CCCD, chức vụ, đơn vị..." class="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              <select id="personGroupFilter" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                <option value="ALL">Tất cả 5 nhóm</option><option value="CHU_DAU_TU">Chủ đầu tư</option><option value="NHA_THAU_CHINH">Nhà thầu chính</option><option value="NHA_THAU_PHU">Nhà thầu phụ</option><option value="TO_DOI">Tổ đội</option><option value="CONG_NHAN">Công nhân</option>
+              </select>
+              <select id="personUnitFilter" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"><option value="ALL">Tất cả đơn vị</option></select>
+              <select id="personSafetyFilter" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                <option value="ALL">Mọi thẻ ATLĐ</option><option value="WARNING">Sắp hết / Quá hạn (&le;30ng)</option><option value="VALID">Còn hạn an toàn</option>
+              </select>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                  <tr><th class="py-3 px-4">Họ và tên</th><th class="py-3 px-4">Nhóm & Đơn vị</th><th class="py-3 px-4">Chức vụ</th><th class="py-3 px-4">CCCD / SĐT</th><th class="py-3 px-4">Hạn thẻ ATLĐ</th><th class="py-3 px-4">Trạng thái</th><th class="py-3 px-4 text-right">Thao tác</th></tr>
+                </thead>
+                <tbody id="personnelTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: DAILY LOGS & HSE APPROVAL -->
+        <section id="tab-dailyLogs" class="tab-panel animate-fade space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex flex-wrap p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 gap-1">
+              <button data-log-view="daily" class="log-subtab px-3.5 py-2 rounded-lg text-xs font-semibold transition">Chấm quân ngày</button>
+              <button data-log-view="hse" class="log-subtab px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                <span>Kiểm duyệt HSE</span>
+                <span id="hseSubtabBadge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold">0</span>
+              </button>
+              <button data-log-view="matrix" class="log-subtab px-3.5 py-2 rounded-lg text-xs font-semibold transition">Ma trận Ngày &times; Đơn vị</button>
+            </div>
+            <div id="dailyActionButtons" class="flex flex-wrap items-center gap-2">
+              <button id="openTsvDailyBtn" class="px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-xs font-semibold">Dán nhanh TSV</button>
+              <button id="copyYesterdayBtn" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold">Chép từ hôm qua</button>
+              <button id="fillPlanBtn" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold">Điền = KH</button>
+              <button id="saveDailyGridBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu bảng chấm quân</button>
+            </div>
+          </div>
+
+          <div id="logDailyView" class="space-y-4">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap gap-3 items-center justify-between">
+              <div class="flex flex-wrap items-center gap-3">
+                <label class="text-xs font-semibold text-slate-500">Ngày:</label>
+                <input id="logDateFilter" type="date" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+                <label class="text-xs font-semibold text-slate-500">Thời tiết:</label>
+                <input id="logDayWeather" type="text" value="Nắng ráo" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm w-32" />
+                <select id="logGroupFilter" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                  <option value="ALL">Tất cả đơn vị</option><option value="CHU_DAU_TU">Chủ đầu tư</option><option value="NHA_THAU_CHINH">Nhà thầu chính</option><option value="NHA_THAU_PHU">Nhà thầu phụ</option><option value="TO_DOI">Tổ đội</option>
+                </select>
+              </div>
+              <div id="dailySummaryBadge" class="text-xs font-semibold"></div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                  <tr><th class="py-3 px-4">Đơn vị / Tổ đội</th><th class="py-3 px-3 text-right w-24">Kế hoạch</th><th class="py-3 px-3 text-right w-24">Thực tế</th><th class="py-3 px-3 text-center w-24">% Đạt KH</th><th class="py-3 px-3 w-28">Ca</th><th class="py-3 px-3">Khu vực</th><th class="py-3 px-3">Ghi chú</th></tr>
+                </thead>
+                <tbody id="dailyGridBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="logHseView" class="space-y-4 hidden">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-3 text-xs">
+                <select id="hseStatusFilter" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold">
+                  <option value="CHO_DUYET">Đang chờ HSE duyệt</option>
+                  <option value="TRA_LAI">Đã trả lại</option>
+                  <option value="DA_DUYET">Đã duyệt</option>
+                  <option value="ALL">Tất cả trạng thái</option>
+                </select>
+                <input id="hseApproverInput" type="text" placeholder="Tên HSE kiểm duyệt (VD: KS. Thu Hà)" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 w-56" />
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="hsePullBtn" class="px-3 py-2 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold">↻ Tải mới từ Sheets</button>
+                <button id="hseApproveAllBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">✓ Duyệt &amp; Chốt tất cả đang chờ</button>
+              </div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                  <tr><th class="py-3 px-4">Ngày / Khu vực</th><th class="py-3 px-4">Đơn vị / Tổ đội</th><th class="py-3 px-3 text-center">Thực tế / KH</th><th class="py-3 px-4">Giám sát gửi</th><th class="py-3 px-4">Trạng thái</th><th class="py-3 px-4 text-right">Kiểm duyệt HSE</th></tr>
+                </thead>
+                <tbody id="hseQueueBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="logMatrixView" class="space-y-4 hidden">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap gap-3 items-center justify-between">
+              <div class="flex flex-wrap items-center gap-3">
+                <label class="text-xs font-semibold text-slate-500">Chọn tháng:</label>
+                <input id="matrixMonthFilter" type="month" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-xs font-semibold">&ge;95%</span>
+                <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 text-xs font-semibold">80–94%</span>
+                <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-xs font-semibold">&lt;80%</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="wordMatrixLandscapeBtn" class="px-3 py-2 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold">Xuất Word (.doc)</button>
+                <button id="printMatrixLandscapeBtn" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold">In A4 Ngang</button>
+              </div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+              <div id="matrixTableContainer"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: EVALUATIONS -->
+        <section id="tab-evaluations" class="tab-panel animate-fade space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-3">
+              <select id="evalPeriodFilter" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"><option value="ALL">Tất cả kỳ đánh giá</option></select>
+              <span class="text-xs text-slate-500">Quân số 30% • Tiến độ 30% • HSE 25% • Chất lượng 15%</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="wordEvalPortraitBtn" class="px-3 py-2 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold">Xuất Word (.doc)</button>
+              <button id="printEvalPortraitBtn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold">In A4 Dọc</button>
+              <button id="addEvalBtn" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">+ Chấm điểm mới</button>
+            </div>
+          </div>
+          <div id="evalSummaryCards" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+            <h2 class="text-sm font-bold mb-2">Biểu đồ so sánh điểm đánh giá NTP / Tổ đội</h2>
+            <div class="relative h-60 w-full"><canvas id="canvasEvalTabChart"></canvas></div>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                <tr><th class="py-3 px-4">Hạng</th><th class="py-3 px-4">Đơn vị / Tổ đội</th><th class="py-3 px-4">Kỳ</th><th class="py-3 px-2 text-center">QS (30%)</th><th class="py-3 px-2 text-center">TĐ (30%)</th><th class="py-3 px-2 text-center">HSE (25%)</th><th class="py-3 px-2 text-center">CL (15%)</th><th class="py-3 px-4 w-40">Tổng điểm</th><th class="py-3 px-2 text-center">Loại</th><th class="py-3 px-4">Nhận xét</th><th class="py-3 px-4 text-right">Thao tác</th></tr>
+              </thead>
+              <tbody id="evaluationsTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB 5: REPORTS & SETTINGS -->
+        <section id="tab-settings" class="tab-panel animate-fade space-y-6">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">ĐỒNG BỘ 2 CHIỀU GOOGLE SHEETS &amp; LINK GIÁM SÁT</span>
+                <h2 class="text-sm font-bold mt-1">Kết nối Google Apps Script (4 Sheet + Upsert không ghi đè)</h2>
+              </div>
+              <div id="gasSyncLastInfo" class="text-xs text-slate-500">Chưa đồng bộ</div>
+            </div>
+            <div class="flex flex-wrap gap-2.5">
+              <button id="btnGasPing" class="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold">Kiểm tra kết nối</button>
+              <button id="btnGasPush" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold">Đẩy toàn bộ lên Sheets</button>
+              <button id="btnGasPull" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Tải dữ liệu từ Sheets về</button>
+              <button id="btnCopyGsLink" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">📋 Copy link cho Giám sát (?role=gs)</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+              <div>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">LUỒNG 1 — DỮ LIỆU THÔ</span>
+                <h2 class="text-sm font-bold mt-1.5">Xuất Excel đa Sheet (.xlsx) &amp; Nhập TSV</h2>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="exportRawExcelBtn" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Xuất Excel thô (.xlsx — 4 Sheet)</button>
+                <button id="btnSettingsTsv" class="px-4 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-xs font-semibold">Dán nhanh từ Excel (TSV)</button>
+              </div>
+              <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
+                <button id="exportJsonBtn" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold">Xuất Backup .JSON</button>
+                <label class="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer">
+                  Nhập Backup .JSON<input id="importJsonInput" type="file" accept=".json" class="hidden" />
+                </label>
+                <button id="resetMockBtn" class="px-3.5 py-2 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 text-xs font-semibold">Khôi phục mẫu 14 ngày</button>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">LUỒNG 2 — BÁO CÁO NGHIỆP VỤ</span>
+                  <h2 class="text-sm font-bold mt-1.5">Xuất Word (.doc) &amp; In Báo cáo chuẩn A4</h2>
+                </div>
+                <button id="settingsAiAnalyzeBtn" class="shrink-0 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold">✨ AI Phân tích</button>
+              </div>
+              <div class="grid grid-cols-2 gap-3 text-xs">
+                <div><label class="block font-semibold mb-1">Tháng báo cáo</label><input id="reportMonthSelect" type="month" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+                <div><label class="block font-semibold mb-1">Kỳ đánh giá</label><select id="reportPeriodSelect" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"><option value="ALL">Tất cả kỳ</option></select></div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button id="btnPrintSummaryA4" class="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold text-left">In A4 Dọc — Tổng hợp &amp; Đánh giá</button>
+                <button id="btnPrintMatrixA4" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold text-left">In A4 Ngang — Ma trận Tháng</button>
+                <button id="btnWordSummary" class="px-3.5 py-2.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold text-left">Xuất Word (.doc) — A4 Dọc</button>
+                <button id="btnWordMatrix" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-left">Xuất Word (.doc) — Ma trận Ngang</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            <h2 class="text-sm font-bold">Thông tin Dự án, Logo Báo cáo &amp; Cấu hình Kết nối (GAS / Gemini AI)</h2>
+            <form id="settingsForm" class="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-sm">
+              <div><label class="block text-xs font-semibold mb-1">Tên dự án</label><input id="cfgProjectName" type="text" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Tên công ty / Ban chỉ huy</label><input id="cfgOrgName" type="text" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Địa điểm</label><input id="cfgProjectLocation" type="text" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Chỉ huy trưởng / PM</label><input id="cfgPmName" type="text" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+              <div class="md:col-span-2"><label class="block text-xs font-semibold mb-1">Link Logo công ty / dự án (URL ảnh https://)</label><input id="cfgLogoUrl" type="url" placeholder="https://..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+              <div class="md:col-span-2"><label class="block text-xs font-semibold mb-1">Google Apps Script Web App URL (GAS — kết thúc bằng /exec)</label><input id="cfgGasUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">Gemini API Key</label>
+                <div class="flex gap-2">
+                  <input id="cfgGeminiKey" type="password" placeholder="AIza..." class="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+                  <button type="button" id="btnClearGeminiKey" class="px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 text-xs font-semibold">Xóa Key</button>
+                </div>
+              </div>
+              <div><label class="block text-xs font-semibold mb-1">Tên Model Gemini</label><input id="cfgGeminiModel" type="text" value="gemini-2.5-flash" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+              <div class="md:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span class="text-[11px] text-slate-400">API Key phía trình duyệt chỉ phù hợp cho app cá nhân hoặc nội bộ tin cậy.</span>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Lưu cấu hình</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- PRINT AREA -->
+  <div id="printReportArea"></div>
+
+  <!-- MODAL -->
+  <div id="modalBackdrop" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4 no-print">
+    <div id="modalBox" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-fade">
+      <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="modalTitle" class="text-sm font-bold">Tiêu đề</h3>
+        <button id="modalCloseBtn" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+      </div>
+      <div id="modalBody" class="p-5 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toastContainer" class="toast-container fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm no-print"></div>
+
+<script>
+    const App = {
+      STORAGE_KEY: 'manpower_pro_state_v1',
+      THEME_KEY: 'manpower_pro_theme_v1',
+      GS_PROFILE_KEY: 'manpower_pro_gs_profile_v1',
+      GROUP_META: {
+        CHU_DAU_TU: { label: 'Chủ đầu tư', badge: 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300', color: '#9333ea' },
+        NHA_THAU_CHINH: { label: 'Nhà thầu chính', badge: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300', color: '#2563eb' },
+        NHA_THAU_PHU: { label: 'Nhà thầu phụ', badge: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300', color: '#4f46e5' },
+        TO_DOI: { label: 'Tổ đội', badge: 'bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300', color: '#0d9488' },
+        CONG_NHAN: { label: 'Công nhân', badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300', color: '#64748b' }
+      },
+      TAB_TITLES: {
+        dashboard: 'Tổng quan & Biến động',
+        directory: 'Cơ cấu & Danh bạ Nhân sự',
+        dailyLogs: 'Nhật ký Nhân lực & Duyệt HSE',
+        evaluations: 'Đánh giá & Xếp hạng',
+        settings: 'Báo cáo & Cài đặt'
+      },
+      ui: { isGsMode: false, activeTab: 'dashboard', dirView: 'tree', logView: 'daily', selectedDate: '', selectedMonth: '', dashRange: '14', dashMonth: '', aiResult: null },
+      state: { settings: {}, units: [], personnel: [], dailyLogs: [], evaluations: [] },
+      charts: {},
+
+      init() {
+        this.initTheme();
+        this.loadState();
+        const params = new URLSearchParams(window.location.search);
+        const gasFromUrl = params.get('gas');
+        if (gasFromUrl && /^https:\/\/script\.google\.com\//i.test(gasFromUrl)) {
+          this.state.settings.gasUrl = gasFromUrl.trim();
+          this.saveState();
+        }
+        const today = this.formatDateISO(new Date());
+        this.ui.selectedDate = today;
+        this.ui.selectedMonth = today.slice(0, 7);
+        this.ui.dashMonth = today.slice(0, 7);
+
+        if (params.get('role') === 'gs') {
+          this.ui.isGsMode = true;
+          this.initGsPortal(today);
+          return;
+        }
+
+        ['logDateFilter'].forEach(id => { const el = document.getElementById(id); if (el) el.value = today; });
+        ['matrixMonthFilter', 'dashMonthFilter', 'reportMonthSelect'].forEach(id => { const el = document.getElementById(id); if (el) el.value = this.ui.selectedMonth; });
+        this.bindEvents();
+        this.renderHeaderMeta();
+        this.updateSyncBadge(this.state.settings.gasUrl ? 'Chưa đồng bộ' : 'Offline', 'neutral');
+        this.updatePendingBadges();
+        this.switchTab('dashboard');
+      },
+
+      // --- SUPERVISOR PORTAL (?role=gs) ---
+      initGsPortal(today) {
+        document.getElementById('appShell').classList.add('hidden');
+        document.getElementById('gsPortalShell').classList.remove('hidden');
+        document.getElementById('gsProjectTitle').textContent = this.state.settings.projectName || 'Chấm quân theo Khu vực';
+        document.getElementById('gsDateInput').value = today;
+        document.getElementById('gsGasWarning').classList.toggle('hidden', Boolean(this.state.settings.gasUrl));
+        try {
+          const prof = JSON.parse(localStorage.getItem(this.GS_PROFILE_KEY) || '{}');
+          if (prof.name) document.getElementById('gsNameInput').value = prof.name;
+          if (prof.area) document.getElementById('gsAreaInput').value = prof.area;
+        } catch (e) { console.error(e); }
+
+        document.getElementById('gsDateInput').addEventListener('change', () => this.renderGsPortal());
+        document.getElementById('gsAreaInput').addEventListener('input', () => this.renderGsPortal());
+        document.getElementById('gsUnitsList').addEventListener('input', () => this.updateGsTotal());
+        document.getElementById('gsSubmitBtn').addEventListener('click', () => this.submitGsLogs());
+        document.getElementById('gsRefreshBtn').addEventListener('click', () => this.pullSilentForGs());
+        if (this.state.settings.gasUrl) this.pullSilentForGs(); else this.renderGsPortal();
+      },
+
+      async pullSilentForGs() {
+        try {
+          const res = await this.callGasApi({ action: 'pullAll' });
+          this.applyPulledData(res.data || {});
+          this.showToast('Đã cập nhật dữ liệu mới nhất!', 'info');
+        } catch (e) { console.error(e); this.showToast('Đang dùng dữ liệu cục bộ.', 'warning'); }
+        this.renderGsPortal();
+      },
+
+      renderGsPortal() {
+        const dVal = document.getElementById('gsDateInput').value || this.formatDateISO(new Date());
+        const areaVal = document.getElementById('gsAreaInput').value.trim();
+        const activeUnits = this.state.units.filter(u => u.status === 'Đang hoạt động' && u.groupType !== 'CHU_DAU_TU');
+        document.getElementById('gsUnitsList').innerHTML = activeUnits.map(u => {
+          const ex = this.state.dailyLogs.find(l => l.date === dVal && l.unitId === u.id && (!areaVal || this.removeAccents(l.area) === this.removeAccents(areaVal)));
+          return `<div data-unit-id="${this.escapeHtml(u.id)}" class="p-3.5 flex flex-col gap-2"><div class="flex items-center justify-between gap-2"><div class="font-semibold text-xs">${this.escapeHtml(u.name)}</div><span class="text-[10px] px-2 py-0.5 rounded-full ${this.GROUP_META[u.groupType]?.badge || 'bg-slate-100'}">${this.GROUP_META[u.groupType]?.label || ''}</span></div><div class="grid grid-cols-12 gap-2 items-center"><div class="col-span-3"><label class="block text-[10px] text-slate-400">Kế hoạch</label><input type="number" min="0" class="gs-planned w-full px-2 py-1.5 rounded-lg border bg-slate-50 dark:bg-slate-800 text-xs text-right" value="${ex ? ex.plannedCount : u.planHeadcount}" /></div><div class="col-span-3"><label class="block text-[10px] text-blue-600 font-semibold">Thực tế</label><input type="number" min="0" class="gs-actual w-full px-2 py-1.5 rounded-lg border border-blue-300 bg-white dark:bg-slate-900 text-xs text-right font-bold" value="${ex ? ex.actualCount : 0}" /></div><div class="col-span-6"><label class="block text-[10px] text-slate-400">Ghi chú</label><input type="text" class="gs-note w-full px-2 py-1.5 rounded-lg border bg-slate-50 dark:bg-slate-800 text-xs" placeholder="Lý do thiếu/tăng..." value="${this.escapeHtml(ex?.note || '')}" /></div></div></div>`;
+        }).join('');
+        this.updateGsTotal();
+        const dayLogs = this.state.dailyLogs.filter(l => l.date === dVal);
+        document.getElementById('gsSubmittedList').innerHTML = dayLogs.length ? dayLogs.map(l => {
+          const st = l.approvalStatus || 'DA_DUYET';
+          const badge = st === 'DA_DUYET' ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold">Đã duyệt</span>' : st === 'TRA_LAI' ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">Bị trả lại</span>' : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-bold">Chờ HSE duyệt</span>';
+          return `<div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-2"><div class="min-w-0"><div class="font-semibold truncate">${this.escapeHtml(this.getUnitById(l.unitId)?.name || l.unitId)} — <b>${l.actualCount}/${l.plannedCount}</b></div><div class="text-[11px] text-slate-500 truncate">${this.escapeHtml(l.area || '—')} ${l.submittedBy ? '• ' + this.escapeHtml(l.submittedBy) : ''} ${l.rejectReason ? '• Trả lại: ' + this.escapeHtml(l.rejectReason) : ''}</div></div><div class="shrink-0">${badge}</div></div>`;
+        }).join('') : '<div class="text-slate-400 text-center py-3">Chưa có dữ liệu gửi trong ngày này.</div>';
+      },
+
+      updateGsTotal() { let s = 0; document.querySelectorAll('#gsUnitsList .gs-actual').forEach(i => { s += Number(i.value) || 0; }); document.getElementById('gsTotalBadge').textContent = `Tổng TT: ${this.formatNumber(s)}`; },
+
+      async submitGsLogs() {
+        const dVal = document.getElementById('gsDateInput').value, gsName = document.getElementById('gsNameInput').value.trim(), area = document.getElementById('gsAreaInput').value.trim(), shift = document.getElementById('gsShiftInput').value, weather = document.getElementById('gsWeatherInput').value.trim() || 'Nắng ráo';
+        if (!gsName || !area) return this.showToast('Vui lòng nhập Họ tên Giám sát và Khu vực.', 'warning');
+        try { localStorage.setItem(this.GS_PROFILE_KEY, JSON.stringify({ name: gsName, area })); } catch (e) { console.error(e); }
+        const rows = [];
+        document.querySelectorAll('#gsUnitsList [data-unit-id]').forEach(el => {
+          const uid = el.dataset.unitId, p = Math.max(0, Number(el.querySelector('.gs-planned').value) || 0), a = Math.max(0, Number(el.querySelector('.gs-actual').value) || 0), note = el.querySelector('.gs-note').value.trim();
+          if (a > 0 || note) {
+            const idx = this.state.dailyLogs.findIndex(l => l.date === dVal && l.unitId === uid && this.removeAccents(l.area) === this.removeAccents(area));
+            const rec = { id: idx > -1 ? this.state.dailyLogs[idx].id : this.uid('log'), date: dVal, unitId: uid, plannedCount: p, actualCount: a, shift, area, weather, note, approvalStatus: 'CHO_DUYET', submittedBy: gsName, approvedBy: '', approvedAt: '', rejectReason: '' };
+            if (idx > -1) this.state.dailyLogs[idx] = rec; else this.state.dailyLogs.push(rec);
+            rows.push(rec);
+          }
+        });
+        if (!rows.length) return this.showToast('Chưa nhập quân số Thực tế nào.', 'warning');
+        this.saveState();
+        const btn = document.getElementById('gsSubmitBtn'); btn.disabled = true; btn.textContent = 'Đang gửi...';
+        try {
+          if (this.state.settings.gasUrl) { await this.callGasApi({ action: 'upsertDailyLogs', rows }); this.showToast(`Đã gửi ${rows.length} dòng chờ HSE duyệt!`); }
+          else this.showToast(`Đã lưu cục bộ ${rows.length} dòng.`, 'warning');
+        } catch (e) { console.error(e); this.showToast(`Lỗi gửi: ${e.message}`, 'error'); }
+        finally { btn.disabled = false; btn.textContent = 'Gửi số liệu chờ Bộ phận An toàn (HSE) duyệt'; this.renderGsPortal(); }
+      },
+
+      // --- HELPERS ---
+      escapeHtml(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); },
+      safeReportUrl(u) { const t = String(u || '').trim(); return /^(https?:\/\/|data:image\/)/i.test(t) ? t : ''; },
+      getPreviewUrl(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== 'string') return '';
+        const url = rawUrl.trim();
+        const fm = url.match(/\/drive\/(?:u\/\d+\/)?folders\/([a-zA-Z0-9_-]+)/); if (fm) return `https://drive.google.com/embeddedfolderview?id=${fm[1]}#list`;
+        const wm = url.match(/\/(document|spreadsheets|presentation)\/d\/([a-zA-Z0-9_-]+)/); if (wm) return `https://docs.google.com/${wm[1]}/d/${wm[2]}/preview`;
+        const dm = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/); if (dm && url.includes('google.com')) return `https://drive.google.com/file/d/${dm[1]}/preview`;
+        return url;
+      },
+      removeAccents(s) { return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim(); },
+      formatNumber(v) { const n = Number(v); return Number.isFinite(n) ? new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(Math.round(n)) : '0'; },
+      formatDecimal(v, d = 1) { const n = Number(v); return Number.isFinite(n) ? n.toFixed(d) : '0'; },
+      formatDateISO(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; },
+      formatDateVN(iso) { const p = String(iso || '').split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : (iso || '—'); },
+      parseFlexibleDate(raw) { const s = String(raw || '').trim(); if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; },
+      addDays(d, off) { const r = new Date(d.getTime()); r.setDate(r.getDate() + off); return r; },
+      daysUntil(iso) { if (!iso) return null; const t = new Date(); t.setHours(0, 0, 0, 0); const x = new Date(`${iso}T00:00:00`); return Number.isNaN(x.getTime()) ? null : Math.round((x - t) / 86400000); },
+      uid(pre) { return `${pre}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`; },
+      calcRatio(a, p) { const pn = Number(p) || 0, an = Number(a) || 0; return pn <= 0 ? (an > 0 ? 100 : 0) : (an / pn) * 100; },
+      getRatioBadge(r) {
+        if (r >= 95) return { text: `${this.formatDecimal(r, 0)}%`, cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300', bar: 'bg-emerald-500', printCls: 'cell-ok' };
+        if (r >= 80) return { text: `${this.formatDecimal(r, 0)}%`, cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300', bar: 'bg-amber-500', printCls: 'cell-warn' };
+        return { text: `${this.formatDecimal(r, 0)}%`, cls: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300', bar: 'bg-rose-500', printCls: 'cell-bad' };
+      },
+      calcEvalScore(a, p, s, q) { const tot = Math.round(((Number(a) || 0) * 0.3 + (Number(p) || 0) * 0.3 + (Number(s) || 0) * 0.25 + (Number(q) || 0) * 0.15) * 10) / 10; return { totalScore: tot, rating: tot >= 8.5 ? 'A' : tot >= 7.0 ? 'B' : tot >= 5.5 ? 'C' : 'D' }; },
+      getRatingBadge(r) { return { A: 'bg-emerald-100 text-emerald-700', B: 'bg-blue-100 text-blue-700', C: 'bg-amber-100 text-amber-700', D: 'bg-rose-100 text-rose-700' }[r] || 'bg-rose-100 text-rose-700'; },
+      getUnitById(id) { return this.state.units.find(u => u.id === id) || null; },
+      findUnitByName(raw) { const n = this.removeAccents(raw); return n ? (this.state.units.find(u => this.removeAccents(u.name) === n) || this.state.units.find(u => this.removeAccents(u.name).includes(n) || n.includes(this.removeAccents(u.name))) || null) : null; },
+      resolveGroupType(raw) { const n = this.removeAccents(raw); if (n.includes('chu dau tu') || n === 'cdt' || n === 'chu_dau_tu') return 'CHU_DAU_TU'; if (n.includes('nha thau chinh') || n === 'ntc' || n === 'tong thau' || n === 'nha_thau_chinh') return 'NHA_THAU_CHINH'; if (n.includes('nha thau phu') || n === 'ntp' || n === 'nha_thau_phu') return 'NHA_THAU_PHU'; if (n.includes('to doi') || n === 'td' || n === 'to_doi') return 'TO_DOI'; return 'CONG_NHAN'; },
+      showToast(msg, type = 'success') { const box = document.getElementById('toastContainer'); if (!box) return; const c = { success: 'bg-emerald-600 text-white', error: 'bg-rose-600 text-white', info: 'bg-slate-800 text-white', warning: 'bg-amber-500 text-white' }; const el = document.createElement('div'); el.className = `px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold animate-fade ${c[type] || c.info}`; el.textContent = msg; box.appendChild(el); setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 3400); },
+      updateSyncBadge(text, state = 'neutral') { const el = document.getElementById('syncStatusBadge'); if (!el) return; const cls = { ok: 'bg-emerald-100 text-emerald-700', err: 'bg-rose-100 text-rose-700', busy: 'bg-amber-100 text-amber-700', neutral: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }[state] || 'bg-slate-100'; el.className = `px-2 py-0.5 rounded-full font-semibold truncate ${cls}`; el.textContent = text; },
+      updatePendingBadges() { const cnt = this.state.dailyLogs.filter(l => l.approvalStatus === 'CHO_DUYET').length; ['navPendingBadge', 'hseSubtabBadge'].forEach(id => { const el = document.getElementById(id); if (!el) return; el.textContent = cnt; el.classList.toggle('hidden', cnt === 0); }); },
+
+      initTheme() { try { this.applyTheme(localStorage.getItem(this.THEME_KEY) === 'dark', false); } catch (e) { console.error(e); } },
+      applyTheme(isDark, redraw = true) { document.documentElement.classList.toggle('dark', isDark); const icon = document.getElementById('themeIconText'); if (icon) icon.textContent = isDark ? '☀️' : '🌙'; try { localStorage.setItem(this.THEME_KEY, isDark ? 'dark' : 'light'); } catch (e) { console.error(e); } if (redraw && !this.ui.isGsMode) { if (this.ui.activeTab === 'dashboard') this.renderDashboardCharts(); if (this.ui.activeTab === 'evaluations') this.renderEvalTabChart(); } },
+
+      // --- STATE & MOCK DATA ---
+      createMockData() {
+        const today = new Date();
+        const units = [
+          { id: 'u-cdt-1', name: 'BQLDA Hưng Thịnh Land', groupType: 'CHU_DAU_TU', parentUnitId: '', contactName: 'Nguyễn Minh Quân', phone: '0903 111 222', scope: 'Chủ đầu tư & Điều phối tổng dự án', planHeadcount: 6, status: 'Đang hoạt động' },
+          { id: 'u-ntc-1', name: 'Tổng thầu Xây dựng An Phú', groupType: 'NHA_THAU_CHINH', parentUnitId: 'u-cdt-1', contactName: 'Trần Quốc Bảo', phone: '0908 333 444', scope: 'Thi công kết cấu & hoàn thiện tháp A-B', planHeadcount: 24, status: 'Đang hoạt động' },
+          { id: 'u-ntp-1', name: 'NTP Cơ điện M&E Sài Gòn', groupType: 'NHA_THAU_PHU', parentUnitId: 'u-ntc-1', contactName: 'Lê Hoàng Nam', phone: '0912 555 666', scope: 'Hệ thống điện, cấp thoát nước, PCCC', planHeadcount: 35, status: 'Đang hoạt động' },
+          { id: 'u-ntp-2', name: 'NTP Nhôm kính Đông Á', groupType: 'NHA_THAU_PHU', parentUnitId: 'u-ntc-1', contactName: 'Phạm Văn Dũng', phone: '0918 777 888', scope: 'Mặt dựng nhôm kính & vách ngăn', planHeadcount: 20, status: 'Đang hoạt động' },
+          { id: 'u-ntp-3', name: 'NTP Chống thấm Việt Đức', groupType: 'NHA_THAU_PHU', parentUnitId: 'u-ntc-1', contactName: 'Đỗ Thị Hạnh', phone: '0933 222 999', scope: 'Chống thấm sàn hầm, mái & khu vệ sinh', planHeadcount: 15, status: 'Đang hoạt động' },
+          { id: 'u-td-1', name: 'Tổ đội Cốp pha Hùng Mạnh', groupType: 'TO_DOI', parentUnitId: 'u-ntc-1', contactName: 'Võ Văn Hùng', phone: '0977 101 202', scope: 'Gia công lắp dựng cốp pha sàn tầng 8–12', planHeadcount: 32, status: 'Đang hoạt động' },
+          { id: 'u-td-2', name: 'Tổ đội Cốt thép Thành Đạt', groupType: 'TO_DOI', parentUnitId: 'u-ntc-1', contactName: 'Ngô Tấn Đạt', phone: '0978 303 404', scope: 'Gia công & lắp dựng cốt thép dầm sàn', planHeadcount: 28, status: 'Đang hoạt động' },
+          { id: 'u-td-3', name: 'Tổ đội Xây tô Minh Tâm', groupType: 'TO_DOI', parentUnitId: 'u-ntc-1', contactName: 'Bùi Minh Tâm', phone: '0966 505 606', scope: 'Xây tường ngăn & tô trát tháp A', planHeadcount: 40, status: 'Đang hoạt động' },
+          { id: 'u-td-4', name: 'Tổ đội Bê tông & Vệ sinh 5S', groupType: 'TO_DOI', parentUnitId: 'u-ntc-1', contactName: 'Huỳnh Văn Long', phone: '0989 707 808', scope: 'Đổ bê tông, bảo dưỡng & vệ sinh công trường', planHeadcount: 18, status: 'Đang hoạt động' }
+        ];
+        const personnel = [
+          { id: 'p-1', fullName: 'Nguyễn Minh Quân', unitId: 'u-cdt-1', groupType: 'CHU_DAU_TU', position: 'Giám đốc BQLDA', phone: '0903 111 222', idCard: '079082001122', safetyCardExpiry: this.formatDateISO(this.addDays(today, 180)), status: 'Đang làm việc', docUrl: 'https://drive.google.com', note: 'Phụ trách phê duyệt tiến độ' },
+          { id: 'p-2', fullName: 'Trần Quốc Bảo', unitId: 'u-ntc-1', groupType: 'NHA_THAU_CHINH', position: 'Chỉ huy trưởng', phone: '0908 333 444', idCard: '079085003344', safetyCardExpiry: this.formatDateISO(this.addDays(today, 140)), status: 'Đang làm việc', docUrl: 'https://drive.google.com', note: 'Điều hành trực tiếp tại công trường' },
+          { id: 'p-3', fullName: 'Nguyễn Thị Thu Hà', unitId: 'u-ntc-1', groupType: 'NHA_THAU_CHINH', position: 'Kỹ sư HSE', phone: '0909 412 889', idCard: '079192004455', safetyCardExpiry: this.formatDateISO(this.addDays(today, 18)), status: 'Đang làm việc', docUrl: 'https://drive.google.com', note: 'Cần gia hạn thẻ huấn luyện nhóm 2' },
+          { id: 'p-4', fullName: 'Lê Hoàng Nam', unitId: 'u-ntp-1', groupType: 'NHA_THAU_PHU', position: 'Chỉ huy phó M&E', phone: '0912 555 666', idCard: '079088005566', safetyCardExpiry: this.formatDateISO(this.addDays(today, 95)), status: 'Đang làm việc', docUrl: '', note: '' },
+          { id: 'p-5', fullName: 'Phạm Văn Dũng', unitId: 'u-ntp-2', groupType: 'NHA_THAU_PHU', position: 'Giám sát Nhôm kính', phone: '0918 777 888', idCard: '079087006677', safetyCardExpiry: this.formatDateISO(this.addDays(today, 11)), status: 'Đang làm việc', docUrl: '', note: 'Sắp hết hạn thẻ làm việc trên cao' },
+          { id: 'p-6', fullName: 'Đỗ Thị Hạnh', unitId: 'u-ntp-3', groupType: 'NHA_THAU_PHU', position: 'Kỹ sư QS/QC', phone: '0933 222 999', idCard: '079190007788', safetyCardExpiry: this.formatDateISO(this.addDays(today, 210)), status: 'Đang làm việc', docUrl: '', note: '' },
+          { id: 'p-7', fullName: 'Võ Văn Hùng', unitId: 'u-td-1', groupType: 'TO_DOI', position: 'Tổ trưởng Cốp pha', phone: '0977 101 202', idCard: '083084008899', safetyCardExpiry: this.formatDateISO(this.addDays(today, 75)), status: 'Đang làm việc', docUrl: '', note: 'Kinh nghiệm 12 năm' },
+          { id: 'p-8', fullName: 'Ngô Tấn Đạt', unitId: 'u-td-2', groupType: 'TO_DOI', position: 'Tổ trưởng Cốt thép', phone: '0978 303 404', idCard: '082086009900', safetyCardExpiry: this.formatDateISO(this.addDays(today, -5)), status: 'Đang làm việc', docUrl: '', note: 'Thẻ ATLĐ đã quá hạn' },
+          { id: 'p-9', fullName: 'Trương Văn Kiệt', unitId: 'u-td-1', groupType: 'CONG_NHAN', position: 'Thợ mộc cốp pha', phone: '0345 112 233', idCard: '086095001234', safetyCardExpiry: this.formatDateISO(this.addDays(today, 25)), status: 'Đang làm việc', docUrl: '', note: '' },
+          { id: 'p-10', fullName: 'Lý Văn Tài', unitId: 'u-td-2', groupType: 'CONG_NHAN', position: 'Thợ sắt bậc 4/7', phone: '0356 223 344', idCard: '087093002345', safetyCardExpiry: this.formatDateISO(this.addDays(today, 120)), status: 'Đang làm việc', docUrl: '', note: '' },
+          { id: 'p-11', fullName: 'Phan Thanh Sơn', unitId: 'u-td-3', groupType: 'CONG_NHAN', position: 'Thợ xây tô', phone: '0367 334 455', idCard: '089091003456', safetyCardExpiry: this.formatDateISO(this.addDays(today, 60)), status: 'Đang làm việc', docUrl: '', note: '' },
+          { id: 'p-12', fullName: 'Đặng Văn Hải', unitId: 'u-ntp-1', groupType: 'CONG_NHAN', position: 'Thợ điện công nghiệp', phone: '0378 445 566', idCard: '079096004567', safetyCardExpiry: this.formatDateISO(this.addDays(today, 7)), status: 'Đang làm việc', docUrl: '', note: 'Cần bổ sung chứng chỉ an toàn điện' }
+        ];
+        const dailyLogs = [], weathers = ['Nắng ráo', 'Nắng ráo', 'Có mây', 'Mưa nhẹ chiều', 'Nắng ráo'];
+        const areas = ['BQLDA / Văn phòng', 'Tháp A - Kết cấu', 'Hệ thống M&E / PCCC', 'Mặt dựng & Hạ tầng', 'Khối đế & Hầm B1', 'Tháp A - Kết cấu', 'Tháp B - Kết cấu', 'Tháp A - Hoàn thiện', 'Khối đế & Hầm B1'];
+        for (let off = 13; off >= 0; off--) {
+          const dStr = this.formatDateISO(this.addDays(today, -off));
+          units.forEach((u, idx) => {
+            const p = u.planHeadcount;
+            let f = 0.94 + ((off + idx) % 3) * 0.03;
+            if (u.id === 'u-td-3') f = off === 0 ? 0.72 : (0.74 + ((off + idx) % 3) * 0.05);
+            else if (u.id === 'u-ntp-2') f = off === 0 ? 0.75 : (0.80 + ((off + idx) % 4) * 0.04);
+            else if (u.id === 'u-td-2') f = off === 0 ? 0.89 : (0.86 + ((off + idx) % 3) * 0.04);
+            else if (u.groupType === 'CHU_DAU_TU') f = 1.0;
+            const a = Math.max(1, Math.round(p * f));
+            dailyLogs.push({ id: `log-${dStr}-${u.id}`, date: dStr, unitId: u.id, plannedCount: p, actualCount: a, shift: 'Ca ngày', area: areas[idx % areas.length], weather: weathers[off % weathers.length], note: a < p * 0.8 ? 'Thiếu nhân công, đã nhắc bổ sung tổ thợ' : '', approvalStatus: 'DA_DUYET', submittedBy: 'KS. Giám sát', approvedBy: 'HSE', approvedAt: '', rejectReason: '' });
+          });
+        }
+        const m = this.formatDateISO(today).slice(0, 7), periodLabel = `Tháng ${m.slice(5, 7)}/${m.slice(0, 4)}`;
+        const evaluations = [
+          { id: 'e-1', period: periodLabel, unitId: 'u-ntp-1', scoreAttendance: 9.2, scoreProgress: 9.0, scoreSafety: 9.5, scoreQuality: 8.8, comment: 'Quân số ổn định, tuân thủ HSE rất tốt.' },
+          { id: 'e-2', period: periodLabel, unitId: 'u-td-1', scoreAttendance: 8.8, scoreProgress: 8.5, scoreSafety: 8.2, scoreQuality: 8.4, comment: 'Đạt tiến độ sàn, cần tăng cường vệ sinh cuối ca.' },
+          { id: 'e-3', period: periodLabel, unitId: 'u-td-2', scoreAttendance: 7.5, scoreProgress: 7.8, scoreSafety: 6.8, scoreQuality: 8.0, comment: 'Một số thẻ ATLĐ sắp/quá hạn cần khắc phục ngay.' },
+          { id: 'e-4', period: periodLabel, unitId: 'u-ntp-2', scoreAttendance: 6.2, scoreProgress: 6.5, scoreSafety: 7.0, scoreQuality: 7.2, comment: 'Hụt quân cục bộ giai đoạn lắp khung bao.' },
+          { id: 'e-5', period: periodLabel, unitId: 'u-td-3', scoreAttendance: 4.8, scoreProgress: 5.0, scoreSafety: 5.5, scoreQuality: 6.0, comment: 'Cảnh báo đỏ: thiếu quân kéo dài, cần họp chấn chỉnh.' }
+        ].map(ev => ({ ...ev, ...this.calcEvalScore(ev.scoreAttendance, ev.scoreProgress, ev.scoreSafety, ev.scoreQuality) }));
+        return { settings: { projectName: 'Khu Đô Thị Ven Sông — GĐ 1', orgName: 'BAN CHỈ HUY CÔNG TRƯỜNG — TỔNG THẦU AN PHÚ', projectLocation: 'TP. Hồ Chí Minh', pmName: 'Trần Quốc Bảo', logoUrl: '', gasUrl: '', geminiApiKey: '', geminiModel: 'gemini-2.5-flash' }, units, personnel, dailyLogs, evaluations };
+      },
+
+      loadState() {
+        try {
+          const raw = localStorage.getItem(this.STORAGE_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p && Array.isArray(p.units) && Array.isArray(p.personnel)) {
+              this.state = { settings: { orgName: 'BAN CHỈ HUY CÔNG TRƯỜNG — TỔNG THẦU AN PHÚ', logoUrl: '', geminiModel: 'gemini-2.5-flash', ...(p.settings || {}) }, units: p.units || [], personnel: p.personnel || [], dailyLogs: (p.dailyLogs || []).map(l => ({ approvalStatus: 'DA_DUYET', submittedBy: '', approvedBy: '', approvedAt: '', rejectReason: '', ...l })), evaluations: p.evaluations || [] };
+              return;
+            }
+          }
+        } catch (e) { console.error(e); }
+        this.state = this.createMockData(); this.saveState();
+      },
+      saveState() { try { localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.state)); } catch (e) { console.error(e); } if (!this.ui.isGsMode) this.updatePendingBadges(); },
+
+      // --- GAS SYNC ---
+      async callGasApi(payload, timeoutMs = 25000) {
+        const url = (this.state.settings.gasUrl || '').trim();
+        if (!url) throw new Error('Chưa nhập GAS Web App URL trong mục Cài đặt.');
+        const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), redirect: 'follow', signal: controller.signal });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data && data.ok === false) throw new Error(data.error || 'Lỗi từ Apps Script');
+          return data;
+        } finally { clearTimeout(timer); }
+      },
+      applyPulledData(d) {
+        const n = v => Number(v) || 0;
+        if (Array.isArray(d.Units) && d.Units.length) this.state.units = d.Units.map(u => ({ ...u, planHeadcount: n(u.planHeadcount) }));
+        if (Array.isArray(d.Personnel)) this.state.personnel = d.Personnel.map(p => ({ ...p, safetyCardExpiry: this.parseFlexibleDate(p.safetyCardExpiry) || String(p.safetyCardExpiry || '').slice(0, 10) }));
+        if (Array.isArray(d.DailyLogs)) this.state.dailyLogs = d.DailyLogs.map(l => ({ approvalStatus: 'DA_DUYET', submittedBy: '', approvedBy: '', approvedAt: '', rejectReason: '', ...l, date: this.parseFlexibleDate(l.date) || String(l.date || '').slice(0, 10), plannedCount: n(l.plannedCount), actualCount: n(l.actualCount) }));
+        if (Array.isArray(d.Evaluations)) this.state.evaluations = d.Evaluations.map(ev => { const a = n(ev.scoreAttendance), p = n(ev.scoreProgress), s = n(ev.scoreSafety), q = n(ev.scoreQuality); return { ...ev, scoreAttendance: a, scoreProgress: p, scoreSafety: s, scoreQuality: q, ...this.calcEvalScore(a, p, s, q) }; });
+        this.saveState();
+      },
+      async gasPing() { this.updateSyncBadge('Đang kiểm tra...', 'busy'); try { const r = await this.callGasApi({ action: 'ping' }, 15000); this.updateSyncBadge('Đã kết nối', 'ok'); document.getElementById('gasSyncLastInfo').textContent = `OK lúc ${new Date().toLocaleTimeString('vi-VN')}`; this.showToast(r.message || 'Kết nối thành công!'); } catch (e) { console.error(e); this.updateSyncBadge('Lỗi kết nối', 'err'); this.showToast(`Lỗi GAS: ${e.message}`, 'error'); } },
+      async gasPushAll() { this.openConfirmModal('Đẩy toàn bộ lên Google Sheets?', 'Ghi đè 4 sheet bằng dữ liệu hiện tại?', async () => { this.updateSyncBadge('Đang đẩy...', 'busy'); try { await this.callGasApi({ action: 'pushAll', payload: { Units: this.state.units, Personnel: this.state.personnel, DailyLogs: this.state.dailyLogs, Evaluations: this.state.evaluations } }); this.updateSyncBadge('Đã đồng bộ', 'ok'); document.getElementById('gasSyncLastInfo').textContent = `Đã đẩy lúc ${new Date().toLocaleTimeString('vi-VN')}`; this.showToast('Đẩy dữ liệu thành công!'); } catch (e) { console.error(e); this.updateSyncBadge('Lỗi đẩy', 'err'); this.showToast(`Lỗi đẩy: ${e.message}`, 'error'); } }); },
+      async gasPullAll(skipConfirm = false) {
+        const run = async () => { this.updateSyncBadge('Đang tải...', 'busy'); try { const r = await this.callGasApi({ action: 'pullAll' }); this.applyPulledData(r.data || {}); this.renderAll(); this.updateSyncBadge('Đã đồng bộ', 'ok'); const i = document.getElementById('gasSyncLastInfo'); if (i) i.textContent = `Đã tải lúc ${new Date().toLocaleTimeString('vi-VN')}`; this.showToast('Đã tải dữ liệu mới nhất!'); } catch (e) { console.error(e); this.updateSyncBadge('Lỗi tải', 'err'); this.showToast(`Lỗi tải: ${e.message}`, 'error'); } };
+        if (skipConfirm) return run();
+        this.openConfirmModal('Tải dữ liệu từ Google Sheets về?', 'Cập nhật dữ liệu mới nhất từ 4 sheet về máy này?', run);
+      },
+      copyGsLink() {
+        const base = window.location.href.split('?')[0], gas = (this.state.settings.gasUrl || '').trim();
+        const url = gas ? `${base}?role=gs&gas=${encodeURIComponent(gas)}` : `${base}?role=gs`;
+        navigator.clipboard.writeText(url).then(() => this.showToast('Đã copy link gọn (?role=gs) cho Giám sát!')).catch(() => this.openModal('Link chấm quân cho Giám sát', `<textarea rows="3" readonly class="w-full p-2 rounded-xl border text-xs font-mono">${this.escapeHtml(url)}</textarea>`, 'max-w-lg'));
+      },
+
+      // --- HSE APPROVAL ---
+      renderHseQueue() {
+        const stF = document.getElementById('hseStatusFilter').value;
+        const list = this.state.dailyLogs.filter(l => stF === 'ALL' || (l.approvalStatus || 'DA_DUYET') === stF).slice().sort((a, b) => b.date.localeCompare(a.date));
+        const tb = document.getElementById('hseQueueBody');
+        if (!list.length) { tb.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-xs text-slate-400">Không có bản ghi nào.</td></tr>'; return; }
+        tb.innerHTML = list.map(l => {
+          const rb = this.getRatioBadge(this.calcRatio(l.actualCount, l.plannedCount)), st = l.approvalStatus || 'DA_DUYET';
+          const stHtml = st === 'DA_DUYET' ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">Đã duyệt</span><div class="text-[10px] text-slate-400">${this.escapeHtml(l.approvedBy || '')}</div>` : st === 'TRA_LAI' ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">Trả lại</span><div class="text-[10px] text-rose-500">${this.escapeHtml(l.rejectReason || '')}</div>` : '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">Chờ duyệt</span>';
+          const acts = st !== 'DA_DUYET' ? `<button data-action="hse-approve" data-id="${this.escapeHtml(l.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Duyệt</button> <button data-action="hse-reject" data-id="${this.escapeHtml(l.id)}" class="px-2.5 py-1 rounded-lg border border-rose-300 text-rose-600 text-xs font-semibold">Trả lại</button>` : '<span class="text-xs text-slate-400">Đã chốt</span>';
+          return `<tr><td class="py-3 px-4 text-xs"><div class="font-bold">${this.formatDateVN(l.date)}</div><div class="text-slate-500">${this.escapeHtml(l.area || '—')}</div></td><td class="py-3 px-4 font-semibold text-xs">${this.escapeHtml(this.getUnitById(l.unitId)?.name || l.unitId)}<div class="text-[11px] font-normal text-slate-500">${this.escapeHtml(l.note || '')}</div></td><td class="py-3 px-3 text-center text-xs font-bold">${l.actualCount}/${l.plannedCount} <span class="ml-1 px-1.5 py-0.5 rounded-full ${rb.cls}">${rb.text}</span></td><td class="py-3 px-4 text-xs">${this.escapeHtml(l.submittedBy || '—')}</td><td class="py-3 px-4">${stHtml}</td><td class="py-3 px-4 text-right whitespace-nowrap">${acts}</td></tr>`;
+        }).join('');
+      },
+      async hseUpdateLogs(ids, newStatus, rejectReason = '') {
+        const approver = document.getElementById('hseApproverInput').value.trim() || 'Bộ phận HSE', nowStr = new Date().toLocaleString('vi-VN'), updated = [];
+        ids.forEach(id => { const l = this.state.dailyLogs.find(x => x.id === id); if (l) { l.approvalStatus = newStatus; l.approvedBy = approver; l.approvedAt = nowStr; l.rejectReason = newStatus === 'TRA_LAI' ? rejectReason : ''; updated.push(l); } });
+        if (!updated.length) return;
+        this.saveState(); this.renderHseQueue();
+        if (this.state.settings.gasUrl) {
+          try { await this.callGasApi({ action: 'upsertDailyLogs', rows: updated }); this.showToast(`Đã ${newStatus === 'DA_DUYET' ? 'duyệt & đồng bộ' : 'trả lại'} ${updated.length} dòng!`); }
+          catch (e) { console.error(e); this.showToast(`Lỗi đẩy Sheets: ${e.message}`, 'warning'); }
+        } else this.showToast(`Đã cập nhật ${updated.length} dòng!`);
+      },
+
+      // --- PREVIEW & AI ---
+      openFilePreviewModal(title, rawUrl) {
+        const clean = this.safeReportUrl(rawUrl); if (!clean) return this.showToast('Chưa có link hồ sơ hợp lệ.', 'warning');
+        this.openModal(`Xem trước hồ sơ — ${title}`, `<div class="space-y-3"><div class="flex items-center justify-between gap-2 text-xs"><span class="text-slate-500 truncate">${this.escapeHtml(clean)}</span><a href="${this.escapeHtml(clean)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold shrink-0">Mở tab mới ↗</a></div><div class="w-full h-[65vh] rounded-xl overflow-hidden border bg-slate-100"><iframe id="previewDocIframe" src="${this.escapeHtml(this.getPreviewUrl(clean))}" class="w-full h-full border-0" allow="autoplay"></iframe></div></div>`, 'max-w-4xl');
+      },
+      buildAiSummaryPayload() {
+        const dates = this.getFilteredDashDates(), dSet = new Set(dates);
+        return {
+          project: this.state.settings.projectName, periodDays: dates.length,
+          dailyTotals: dates.map(d => { const ls = this.state.dailyLogs.filter(l => l.date === d), p = ls.reduce((s, l) => s + (Number(l.plannedCount) || 0), 0), a = ls.reduce((s, l) => s + (Number(l.actualCount) || 0), 0); return { date: d, planned: p, actual: a, pct: Math.round(this.calcRatio(a, p)) }; }),
+          unitStats: this.state.units.map(u => { const ls = this.state.dailyLogs.filter(l => l.unitId === u.id && dSet.has(l.date)), avgP = ls.length ? Math.round(ls.reduce((s, l) => s + (Number(l.plannedCount) || 0), 0) / ls.length) : u.planHeadcount, avgA = ls.length ? Math.round(ls.reduce((s, l) => s + (Number(l.actualCount) || 0), 0) / ls.length) : 0; return { unit: u.name, avgPlanned: avgP, avgActual: avgA, avgPct: Math.round(this.calcRatio(avgA, avgP)), daysBelow80: ls.filter(l => this.calcRatio(l.actualCount, l.plannedCount) < 80).length }; }),
+          safetySummary: this.state.personnel.map(p => ({ role: p.position || 'Nhân sự', unit: this.getUnitById(p.unitId)?.name || '—', daysLeft: this.daysUntil(p.safetyCardExpiry) })).filter(x => x.daysLeft !== null && x.daysLeft <= 30),
+          evalSummary: this.state.evaluations.map(e => ({ unit: this.getUnitById(e.unitId)?.name || e.unitId, totalScore: e.totalScore, rating: e.rating }))
+        };
+      },
+      async runAiAnalysis() {
+        const apiKey = (this.state.settings.geminiApiKey || '').trim(), model = (this.state.settings.geminiModel || 'gemini-2.5-flash').trim();
+        if (!apiKey) { this.switchTab('settings'); return this.showToast('Vui lòng nhập Gemini API Key ở Tab Cài đặt.', 'warning'); }
+        const b1 = document.getElementById('dashAiAnalyzeBtn'), b2 = document.getElementById('topAiAnalyzeBtn');
+        [b1, b2].forEach(b => { if (b) { b.disabled = true; b.textContent = 'Đang phân tích AI...'; } });
+        try {
+          const prompt = `Phân tích số liệu nhân lực công trường bằng tiếng Việt (đơn vị hụt quân <80%, xu hướng tuần, cảnh báo thẻ ATLĐ, gợi ý 4 nhận xét cho báo cáo). Trả về ĐÚNG JSON: {"overview":"2-3 câu tóm tắt","suggestions":["Ý 1","Ý 2","Ý 3","Ý 4"]}\nDữ liệu: ${JSON.stringify(this.buildAiSummaryPayload())}`;
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const raw = (await res.json())?.candidates?.[0]?.content?.parts?.[0]?.text || '', m = raw.match(/\{[\s\S]*\}/);
+          let parsed = null; if (m) { try { parsed = JSON.parse(m[0]); } catch (e) { console.error(e); } }
+          if (!parsed || !Array.isArray(parsed.suggestions)) parsed = { overview: raw.slice(0, 350), suggestions: raw.split('\n').map(x => x.replace(/^[-*•\d.]+\s*/, '').trim()).filter(x => x.length > 15).slice(0, 5) };
+          this.ui.aiResult = { generatedAt: new Date().toLocaleTimeString('vi-VN'), overview: parsed.overview || '', items: parsed.suggestions.slice(0, 5).map((text, idx) => ({ id: `ai-${idx}`, text, checked: true })) };
+          this.switchTab('dashboard'); this.renderAiInsightsCard(); this.showToast('AI đã phân tích xong!');
+        } catch (e) { console.error(e); this.showToast(`Lỗi Gemini AI: ${e.message}`, 'error'); }
+        finally { if (b1) { b1.disabled = false; b1.textContent = '✨ AI Phân tích biến động kỳ này'; } if (b2) { b2.disabled = false; b2.textContent = '✨ AI Phân tích'; } }
+      },
+      renderAiInsightsCard() {
+        const card = document.getElementById('aiInsightsCard'); if (!card) return;
+        const r = this.ui.aiResult; if (!r) { card.classList.add('hidden'); return; }
+        card.classList.remove('hidden');
+        document.getElementById('aiMetaInfo').textContent = `Cập nhật lúc ${r.generatedAt} — Tích chọn nhận xét để chèn vào Báo cáo Word / In A4`;
+        document.getElementById('aiSummaryText').textContent = r.overview;
+        document.getElementById('aiCheckList').innerHTML = r.items.map(it => `<label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-purple-100 dark:border-purple-900/60 cursor-pointer text-xs"><input type="checkbox" data-ai-id="${this.escapeHtml(it.id)}" ${it.checked ? 'checked' : ''} class="ai-chk mt-0.5 rounded text-purple-600" /><span>${this.escapeHtml(it.text)}</span></label>`).join('');
+        this.updateAiSelectedCount();
+      },
+      updateAiSelectedCount() { const el = document.getElementById('aiSelectedCountBadge'); if (el) el.textContent = `Đã chọn chèn báo cáo: ${this.getSelectedAiNotes().length}`; },
+      getSelectedAiNotes() { return (this.ui.aiResult?.items || []).filter(x => x.checked).map(x => x.text); },
+
+      // --- CHART.JS ---
+      destroyChart(k) { if (this.charts[k]) { try { this.charts[k].destroy(); } catch (e) { console.error(e); } delete this.charts[k]; } },
+      getChartColors() { const d = document.documentElement.classList.contains('dark'); return { text: d ? '#cbd5e1' : '#334155', grid: d ? 'rgba(148,163,184,0.14)' : 'rgba(148,163,184,0.25)', bg: d ? '#0f172a' : '#ffffff' }; },
+      getFilteredDashDates() { const all = [...new Set(this.state.dailyLogs.map(l => l.date))].sort(); if (!all.length) return []; return this.ui.dashRange === 'month' ? all.filter(d => d.startsWith(this.ui.dashMonth || this.ui.selectedMonth)) : all.slice(-(Number(this.ui.dashRange) || 14)); },
+      renderDashboardCharts() {
+        if (typeof Chart === 'undefined') return;
+        const th = this.getChartColors(), dates = this.getFilteredDashDates(), info = document.getElementById('dashRangeInfo');
+        if (info) info.textContent = dates.length ? `${dates.length} ngày (${this.formatDateVN(dates[0])} — ${this.formatDateVN(dates[dates.length - 1])})` : 'Không có dữ liệu';
+        this.destroyChart('trendLine');
+        const c1 = document.getElementById('canvasTrendLine');
+        if (c1) this.charts.trendLine = new Chart(c1, { type: 'line', data: { labels: dates.map(d => `${d.slice(8, 10)}/${d.slice(5, 7)}`), datasets: [{ label: 'Kế hoạch', data: dates.map(d => this.state.dailyLogs.filter(l => l.date === d).reduce((s, l) => s + (Number(l.plannedCount) || 0), 0)), borderColor: '#94a3b8', borderDash: [6, 4], borderWidth: 2, tension: 0.25 }, { label: 'Thực tế', data: dates.map(d => this.state.dailyLogs.filter(l => l.date === d).reduce((s, l) => s + (Number(l.actualCount) || 0), 0)), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.13)', borderWidth: 2.5, fill: true, tension: 0.25 }] }, options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { labels: { color: th.text, font: { size: 11 } } } }, scales: { x: { ticks: { color: th.text }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: th.text, callback: v => this.formatNumber(v) }, grid: { color: th.grid } } } } });
+        this.destroyChart('groupStructure');
+        const c2 = document.getElementById('canvasGroupStructure');
+        if (c2) { const gs = ['CHU_DAU_TU', 'NHA_THAU_CHINH', 'NHA_THAU_PHU', 'TO_DOI', 'CONG_NHAN']; this.charts.groupStructure = new Chart(c2, { type: 'doughnut', data: { labels: gs.map(g => this.GROUP_META[g].label), datasets: [{ data: gs.map(g => this.state.personnel.filter(p => p.groupType === g).length), backgroundColor: gs.map(g => this.GROUP_META[g].color), borderWidth: 2, borderColor: th.bg }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '56%', plugins: { legend: { position: 'bottom', labels: { color: th.text, font: { size: 11 } } } } } }); }
+        this.destroyChart('unitCompare');
+        const c3 = document.getElementById('canvasUnitCompare');
+        if (c3) { const dSet = new Set(dates), us = this.state.units.filter(u => u.groupType === 'NHA_THAU_PHU' || u.groupType === 'TO_DOI'), ap = [], aa = []; us.forEach(u => { const ls = this.state.dailyLogs.filter(l => l.unitId === u.id && dSet.has(l.date)); ap.push(ls.length ? Math.round(ls.reduce((s, l) => s + (Number(l.plannedCount) || 0), 0) / ls.length) : (u.planHeadcount || 0)); aa.push(ls.length ? Math.round(ls.reduce((s, l) => s + (Number(l.actualCount) || 0), 0) / ls.length) : 0); }); this.charts.unitCompare = new Chart(c3, { type: 'bar', data: { labels: us.map(u => u.name.length > 20 ? u.name.slice(0, 18) + '…' : u.name), datasets: [{ label: 'Kế hoạch (TB)', data: ap, backgroundColor: '#cbd5e1', borderRadius: 4 }, { label: 'Thực tế (TB)', data: aa, backgroundColor: '#2563eb', borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: th.text, font: { size: 11 } } } }, scales: { x: { ticks: { color: th.text, font: { size: 10 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: th.text }, grid: { color: th.grid } } } } }); }
+        this.destroyChart('evalScore');
+        const c4 = document.getElementById('canvasEvalScore'); if (c4) this.buildEvalChart('evalScore', c4, this.state.evaluations, th);
+      },
+      renderEvalTabChart() { if (typeof Chart === 'undefined') return; this.destroyChart('evalTabChart'); const c = document.getElementById('canvasEvalTabChart'); if (!c) return; const pVal = document.getElementById('evalPeriodFilter')?.value || 'ALL'; this.buildEvalChart('evalTabChart', c, this.state.evaluations.filter(e => pVal === 'ALL' || e.period === pVal), this.getChartColors()); },
+      buildEvalChart(key, canvas, list, th) { const map = {}; list.forEach(ev => { if (!map[ev.unitId]) map[ev.unitId] = { sum: 0, cnt: 0 }; map[ev.unitId].sum += Number(ev.totalScore) || 0; map[ev.unitId].cnt++; }); const rows = Object.keys(map).map(uid => { const avg = Math.round((map[uid].sum / map[uid].cnt) * 10) / 10; return { name: this.getUnitById(uid)?.name || uid, avg, color: avg >= 8.5 ? '#10b981' : avg >= 7.0 ? '#3b82f6' : avg >= 5.5 ? '#f59e0b' : '#ef4444' }; }).sort((a, b) => b.avg - a.avg); this.charts[key] = new Chart(canvas, { type: 'bar', data: { labels: rows.map(r => r.name.length > 22 ? r.name.slice(0, 20) + '…' : r.name), datasets: [{ data: rows.map(r => r.avg), backgroundColor: rows.map(r => r.color), borderRadius: 5, maxBarThickness: 30 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { min: 0, max: 10, ticks: { color: th.text }, grid: { color: th.grid } }, y: { ticks: { color: th.text, font: { size: 11 } }, grid: { display: false } } } } }); },
+
+      // --- TSV PARSER & MODAL ---
+      tsv: {
+        splitRows(raw) { const rows = []; let row = [], cell = '', inQ = false; const t = String(raw ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n'); for (let i = 0; i < t.length; i++) { const ch = t[i], nx = t[i + 1]; if (inQ) { if (ch === '"' && nx === '"') { cell += '"'; i++; } else if (ch === '"') inQ = false; else cell += ch; } else { if (ch === '"' && cell === '') inQ = true; else if (ch === '\t') { row.push(cell.trim()); cell = ''; } else if (ch === '\n') { row.push(cell.trim()); if (row.some(v => v !== '')) rows.push(row); row = []; cell = ''; } else cell += ch; } } row.push(cell.trim()); if (row.some(v => v !== '')) rows.push(row); return rows; },
+        parseNum(raw) { if (raw === null || raw === undefined) return null; let s = String(raw).replace(/[\s\u00A0]+/g, '').replace(/(vnđ|vnd|đ|%)$/i, '').trim(); if (!s || !/^\d[\d.,]*$/.test(s)) return null; if (s.includes('.') && s.includes(',')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, ''); else if (s.includes('.')) { const p = s.split('.'); if (p.length > 2 || (p[1].length === 3 && p[0] !== '0')) s = s.replace(/\./g, ''); } else if (s.includes(',')) s = s.replace(',', '.'); const n = Number(s); return Number.isFinite(n) && n >= 0 ? n : null; },
+        parse(raw, schema, customValidate) {
+          const all = this.splitRows(raw); if (!all.length) return { validRows: [], errorRows: [], summary: { total: 0, valid: 0, invalid: 0 } };
+          const findIdx = c => { const n = App.removeAccents(c); return n ? schema.findIndex(f => [f.key, f.label, ...(f.aliases || [])].map(x => App.removeAccents(x)).includes(n)) : -1; };
+          const hasH = all[0].filter(c => findIdx(c) !== -1).length >= Math.min(2, schema.length), colMap = {};
+          if (hasH) all[0].forEach((lbl, idx) => { const fi = findIdx(lbl); if (fi !== -1 && colMap[schema[fi].key] === undefined) colMap[schema[fi].key] = idx; }); else schema.forEach((f, idx) => { colMap[f.key] = idx; });
+          const validRows = [], errorRows = [];
+          (hasH ? all.slice(1) : all).forEach((cells, i) => {
+            const rowNumber = hasH ? i + 2 : i + 1, item = {}, errs = [];
+            schema.forEach(f => { const v = colMap[f.key] !== undefined ? (cells[colMap[f.key]] ?? '') : ''; if (f.type === 'number') { if (v === '') { if (f.required) errs.push(`Thiếu ${f.label}`); item[f.key] = 0; } else { const num = this.parseNum(v); if (num === null) errs.push(`${f.label} sai`); item[f.key] = num ?? 0; } } else { const c = String(v).trim(); if (!c && f.required) errs.push(`Thiếu ${f.label}`); item[f.key] = c || (f.defaultValue ?? ''); } });
+            const ex = customValidate ? customValidate(item) : null; if (ex) errs.push(ex);
+            if (errs.length) errorRows.push({ rowNumber, data: item, errors: errs }); else validRows.push({ rowNumber, data: item });
+          });
+          return { validRows, errorRows, summary: { total: validRows.length + errorRows.length, valid: validRows.length, invalid: errorRows.length } };
+        }
+      },
+      openTsvModal(modeDefault = 'personnel') {
+        const uOpts = this.state.units.map(u => `<option value="${this.escapeHtml(u.id)}">${this.escapeHtml(u.name)}</option>`).join(''), today = document.getElementById('logDateFilter')?.value || this.formatDateISO(new Date());
+        this.openModal('Dán nhanh dữ liệu từ Excel (TSV)', `<div class="space-y-3 text-xs"><div class="grid grid-cols-2 gap-3"><div><label class="block font-semibold mb-1">Loại dữ liệu</label><select id="tsvMode" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"><option value="personnel" ${modeDefault === 'personnel' ? 'selected' : ''}>Nhân sự / Công nhân</option><option value="dailyLogs" ${modeDefault === 'dailyLogs' ? 'selected' : ''}>Chấm quân ngày</option></select></div><div id="tsvDefUnitWrap"><label class="block font-semibold mb-1">Đơn vị mặc định</label><select id="tsvDefUnit" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800">${uOpts}</select></div><div id="tsvDefDateWrap" class="hidden"><label class="block font-semibold mb-1">Ngày mặc định</label><input id="tsvDefDate" type="date" value="${today}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800" /></div></div><textarea id="tsvInput" rows="5" placeholder="Copy từ Excel (Ctrl+C) rồi dán vào đây (Ctrl+V)..." class="w-full p-2.5 rounded-xl border bg-slate-50 dark:bg-slate-800 font-mono text-[11px]"></textarea><div id="tsvStats" class="font-semibold"></div><div id="tsvPreview" class="max-h-48 overflow-auto border rounded-xl"></div><div class="flex justify-end gap-2"><button type="button" id="tsvCloseBtn" class="px-4 py-2 rounded-xl border font-semibold">Đóng</button><button type="button" id="tsvApplyBtn" disabled class="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white font-semibold">Xác nhận nạp</button></div></div>`, 'max-w-4xl');
+        let parsed = null;
+        const preview = () => {
+          const m = document.getElementById('tsvMode').value, raw = document.getElementById('tsvInput').value, btn = document.getElementById('tsvApplyBtn');
+          if (!raw.trim()) { parsed = null; btn.disabled = true; document.getElementById('tsvStats').innerHTML = ''; document.getElementById('tsvPreview').innerHTML = ''; return; }
+          if (m === 'personnel') {
+            const defUid = document.getElementById('tsvDefUnit').value;
+            parsed = this.tsv.parse(raw, [{ key: 'fullName', label: 'Họ và tên', aliases: ['ho ten'], required: true }, { key: 'unitName', label: 'Đơn vị', aliases: ['don vi'] }, { key: 'groupRaw', label: 'Nhóm', aliases: ['nhom'], defaultValue: 'Công nhân' }, { key: 'position', label: 'Chức vụ', aliases: ['chuc vu'] }, { key: 'idCard', label: 'CCCD', aliases: ['cccd'] }, { key: 'phone', label: 'SĐT', aliases: ['sdt'] }, { key: 'safetyRaw', label: 'Hạn ATLĐ', aliases: ['han the atld', 'atld'] }], item => { const u = item.unitName ? this.findUnitByName(item.unitName) : this.getUnitById(defUid); if (!u) return `Không khớp ĐV "${item.unitName}"`; item._uid = u.id; item._uName = u.name; item._grp = this.resolveGroupType(item.groupRaw); item._safe = item.safetyRaw ? this.parseFlexibleDate(item.safetyRaw) : ''; return null; });
+          } else {
+            const defD = document.getElementById('tsvDefDate').value || today;
+            parsed = this.tsv.parse(raw, [{ key: 'dateRaw', label: 'Ngày', aliases: ['ngay'] }, { key: 'unitName', label: 'Đơn vị', aliases: ['don vi'], required: true }, { key: 'plannedCount', label: 'Kế hoạch', aliases: ['ke hoach'], type: 'number', required: true }, { key: 'actualCount', label: 'Thực tế', aliases: ['thuc te'], type: 'number', required: true }, { key: 'shift', label: 'Ca', defaultValue: 'Ca ngày' }, { key: 'area', label: 'Khu vực', aliases: ['khu vuc'] }, { key: 'note', label: 'Ghi chú', aliases: ['ghi chu'] }], item => { const u = this.findUnitByName(item.unitName); if (!u) return `Không khớp ĐV "${item.unitName}"`; item._uid = u.id; item._uName = u.name; item._date = item.dateRaw ? this.parseFlexibleDate(item.dateRaw) : defD; return item._date ? null : 'Ngày sai'; });
+          }
+          const s = parsed.summary; document.getElementById('tsvStats').innerHTML = `Tổng: ${s.total} • <span class="text-emerald-600">Hợp lệ: ${s.valid}</span> • <span class="text-rose-600">Lỗi: ${s.invalid}</span>`;
+          const rows = [...parsed.errorRows.map(e => ({ ok: false, r: e.rowNumber, d: e.data, err: e.errors.join('; ') })), ...parsed.validRows.map(v => ({ ok: true, r: v.rowNumber, d: v.data, err: '' }))].sort((a, b) => a.r - b.r);
+          document.getElementById('tsvPreview').innerHTML = `<table class="w-full text-left text-[11px]"><thead class="bg-slate-50 dark:bg-slate-800"><tr><th class="p-1.5">#</th><th class="p-1.5">Trạng thái</th><th class="p-1.5">Nội dung</th><th class="p-1.5">Đơn vị</th></tr></thead><tbody>${rows.map(x => `<tr class="${x.ok ? '' : 'bg-rose-50'}"><td class="p-1.5">${x.r}</td><td class="p-1.5">${x.ok ? '<b class="text-emerald-600">OK</b>' : `<b class="text-rose-600">${this.escapeHtml(x.err)}</b>`}</td><td class="p-1.5">${this.escapeHtml(m === 'personnel' ? x.d.fullName : `${this.formatDateVN(x.d._date)} (${x.d.actualCount}/${x.d.plannedCount})`)}</td><td class="p-1.5">${this.escapeHtml(x.d._uName || x.d.unitName)}</td></tr>`).join('')}</tbody></table>`;
+          btn.disabled = s.valid === 0; btn.textContent = s.valid ? `Nạp ${s.valid} dòng hợp lệ` : 'Chưa có dòng hợp lệ';
+        };
+        const syncM = () => { const m = document.getElementById('tsvMode').value; document.getElementById('tsvDefUnitWrap').classList.toggle('hidden', m !== 'personnel'); document.getElementById('tsvDefDateWrap').classList.toggle('hidden', m !== 'dailyLogs'); preview(); };
+        ['tsvMode', 'tsvDefUnit', 'tsvDefDate'].forEach(id => document.getElementById(id).addEventListener('change', syncM));
+        document.getElementById('tsvInput').addEventListener('input', preview);
+        document.getElementById('tsvCloseBtn').addEventListener('click', () => this.closeModal());
+        document.getElementById('tsvApplyBtn').addEventListener('click', () => {
+          if (!parsed?.validRows.length) return;
+          const m = document.getElementById('tsvMode').value;
+          if (m === 'personnel') parsed.validRows.forEach(({ data: d }) => this.state.personnel.push({ id: this.uid('p'), fullName: d.fullName, unitId: d._uid, groupType: d._grp, position: d.position, phone: d.phone, idCard: d.idCard, safetyCardExpiry: d._safe, status: 'Đang làm việc', docUrl: '', note: 'TSV' }));
+          else parsed.validRows.forEach(({ data: d }) => { const idx = this.state.dailyLogs.findIndex(l => l.date === d._date && l.unitId === d._uid); const rec = { id: idx > -1 ? this.state.dailyLogs[idx].id : this.uid('log'), date: d._date, unitId: d._uid, plannedCount: Math.round(d.plannedCount), actualCount: Math.round(d.actualCount), shift: d.shift || 'Ca ngày', area: d.area || '', weather: 'Nắng ráo', note: d.note || '', approvalStatus: 'DA_DUYET', submittedBy: 'Excel TSV', approvedBy: '', approvedAt: '', rejectReason: '' }; if (idx > -1) this.state.dailyLogs[idx] = rec; else this.state.dailyLogs.push(rec); });
+          this.saveState(); this.closeModal(); this.renderAll(); this.showToast(`Đã nạp ${parsed.validRows.length} dòng!`);
+        });
+        syncM();
+      },
+
+      // --- EXCEL EXPORT & WORD/A4 REPORTS ---
+      exportRawExcel() {
+        try {
+          if (typeof XLSX === 'undefined') return this.showToast('SheetJS chưa tải xong.', 'error');
+          const wb = XLSX.utils.book_new();
+          const makeWs = (hdrs, rows, nf = {}) => { const ws = XLSX.utils.aoa_to_sheet([hdrs, ...rows]); ws['!cols'] = hdrs.map((h, ci) => ({ wch: Math.min(44, Math.max(12, Math.max(String(h).length, ...rows.map(r => String(r[ci] ?? '').length)) + 3)) })); for (let r = 1; r <= rows.length; r++) Object.keys(nf).forEach(ci => { const a = XLSX.utils.encode_cell({ r, c: Number(ci) }); if (ws[a] && typeof ws[a].v === 'number') { ws[a].t = 'n'; ws[a].z = nf[ci]; } }); return ws; };
+          XLSX.utils.book_append_sheet(wb, makeWs(['Mã ĐV', 'Tên Đơn vị', 'Phân nhóm', 'Đầu mối', 'SĐT', 'Phạm vi', 'Quân số KH', 'Trạng thái'], this.state.units.map(u => [u.id, u.name, this.GROUP_META[u.groupType]?.label || u.groupType, u.contactName || '', u.phone || '', u.scope || '', Number(u.planHeadcount) || 0, u.status || '']), { 6: '#,##0' }), 'DonVi');
+          XLSX.utils.book_append_sheet(wb, makeWs(['Mã NS', 'Họ và tên', 'Nhóm', 'Đơn vị', 'Chức vụ', 'CCCD', 'SĐT', 'Hạn ATLĐ', 'Trạng thái'], this.state.personnel.map(p => [p.id, p.fullName, this.GROUP_META[p.groupType]?.label || p.groupType, this.getUnitById(p.unitId)?.name || p.unitId, p.position || '', p.idCard || '', p.phone || '', p.safetyCardExpiry || '', p.status || ''])), 'NhanSu');
+          XLSX.utils.book_append_sheet(wb, makeWs(['Ngày', 'Đơn vị', 'Kế hoạch', 'Thực tế', 'Tỷ lệ', 'Khu vực', 'Trạng thái duyệt', 'Giám sát', 'HSE duyệt', 'Ghi chú'], this.state.dailyLogs.slice().sort((a, b) => a.date.localeCompare(b.date)).map(l => { const p = Number(l.plannedCount) || 0, a = Number(l.actualCount) || 0; return [l.date, this.getUnitById(l.unitId)?.name || l.unitId, p, a, p > 0 ? a / p : 0, l.area || '', l.approvalStatus || 'DA_DUYET', l.submittedBy || '', l.approvedBy || '', l.note || '']; }), { 2: '#,##0', 3: '#,##0', 4: '0.0%' }), 'NhatKyNhanLuc');
+          XLSX.utils.book_append_sheet(wb, makeWs(['Kỳ', 'Đơn vị', 'QS (30%)', 'TĐ (30%)', 'HSE (25%)', 'CL (15%)', 'Tổng', 'Loại', 'Nhận xét'], this.state.evaluations.map(e => [e.period, this.getUnitById(e.unitId)?.name || e.unitId, Number(e.scoreAttendance) || 0, Number(e.scoreProgress) || 0, Number(e.scoreSafety) || 0, Number(e.scoreQuality) || 0, Number(e.totalScore) || 0, e.rating || '', e.comment || '']), { 2: '0.0', 3: '0.0', 4: '0.0', 5: '0.0', 6: '0.0' }), 'DanhGia');
+          XLSX.writeFile(wb, `ManPowerPro_DuLieuTho_${this.formatDateISO(new Date())}.xlsx`);
+          this.showToast('Đã xuất Excel 4 Sheet!');
+        } catch (e) { console.error(e); this.showToast('Lỗi xuất Excel.', 'error'); }
+      },
+
+      reports: {
+        fmtCell(v, c = {}) { if (v === null || v === undefined || v === '') return ''; if (c.type === 'number') return App.formatNumber(v); if (c.type === 'decimal') return App.formatDecimal(v, c.decimals ?? 1); if (c.type === 'percent') return `${App.formatDecimal(v, c.decimals ?? 0)}%`; return App.escapeHtml(String(v)).replace(/\n/g, '<br/>'); },
+        buildSummary(monthVal, periodVal) {
+          const s = App.state.settings || {}, mLogs = App.state.dailyLogs.filter(l => String(l.date).startsWith(monthVal)), days = [...new Set(mLogs.map(l => l.date))].sort(), totP = mLogs.reduce((a, b) => a + (Number(b.plannedCount) || 0), 0), totA = mLogs.reduce((a, b) => a + (Number(b.actualCount) || 0), 0), ratio = App.calcRatio(totA, totP);
+          const unitRows = App.state.units.map((u, i) => { const ls = mLogs.filter(l => l.unitId === u.id), ap = ls.length ? ls.reduce((x, y) => x + (Number(y.plannedCount) || 0), 0) / ls.length : u.planHeadcount, aa = ls.length ? ls.reduce((x, y) => x + (Number(y.actualCount) || 0), 0) / ls.length : 0, rt = App.calcRatio(aa, ap); return { stt: i + 1, name: u.name, grp: App.GROUP_META[u.groupType]?.label || '', ap: Math.round(ap), aa: Math.round(aa), rt, st: rt >= 95 ? 'Đạt chuẩn' : rt >= 80 ? 'Lưu ý' : 'Hụt quân' }; });
+          const evalRows = App.state.evaluations.filter(e => periodVal === 'ALL' || e.period === periodVal).slice().sort((a, b) => (Number(b.totalScore) || 0) - (Number(a.totalScore) || 0)).map((e, i) => ({ rk: `#${i + 1}`, u: App.getUnitById(e.unitId)?.name || e.unitId, p: e.period, a: e.scoreAttendance, pr: e.scoreProgress, sf: e.scoreSafety, q: e.scoreQuality, t: e.totalScore, rt: e.rating, cm: e.comment || '—' }));
+          return { title: 'BÁO CÁO TỔNG HỢP NHÂN LỰC & ĐÁNH GIÁ NHÀ THẦU', subtitle: `Tháng ${monthVal.slice(5, 7)}/${monthVal.slice(0, 4)} — Ngày lập: ${App.formatDateVN(App.formatDateISO(new Date()))}`, orgName: s.orgName || 'BAN CHỈ HUY CÔNG TRƯỜNG', logoUrl: s.logoUrl || '', meta: [{ label: 'Dự án', value: s.projectName || '—' }, { label: 'Địa điểm', value: s.projectLocation || '—' }, { label: 'Chỉ huy trưởng', value: s.pmName || '—' }, { label: 'Số ngày ghi nhận', value: `${days.length} ngày` }], kpis: [{ label: 'Quân số TB/ngày', value: `${App.formatNumber(days.length ? totA / days.length : 0)} người` }, { label: '% Đạt KH chung', value: `${App.formatDecimal(ratio, 1)}%` }, { label: 'Đơn vị / Nhân sự', value: `${App.state.units.length} / ${App.state.personnel.length}` }, { label: 'Cảnh báo ATLĐ', value: `${App.state.personnel.filter(p => (App.daysUntil(p.safetyCardExpiry) ?? 99) <= 30).length} hồ sơ` }], aiNotes: App.getSelectedAiNotes(), sections: [{ title: '1. Tổng hợp quân số bình quân', columns: [{ key: 'stt', label: 'STT', align: 'center' }, { key: 'name', label: 'Đơn vị / Tổ đội' }, { key: 'grp', label: 'Nhóm' }, { key: 'ap', label: 'KH TB', align: 'right', type: 'number' }, { key: 'aa', label: 'TT TB', align: 'right', type: 'number' }, { key: 'rt', label: '% Đạt', align: 'center', type: 'percent' }, { key: 'st', label: 'Đánh giá' }], rows: unitRows, summaryRow: { stt: '', name: 'TỔNG CỘNG', grp: '', ap: unitRows.reduce((x, y) => x + y.ap, 0), aa: unitRows.reduce((x, y) => x + y.aa, 0), rt: ratio, st: '' } }, { title: '2. Đánh giá & Xếp hạng Nhà thầu phụ / Tổ đội', columns: [{ key: 'rk', label: 'Hạng', align: 'center' }, { key: 'u', label: 'Đơn vị' }, { key: 'p', label: 'Kỳ', align: 'center' }, { key: 'a', label: 'QS', align: 'center', type: 'decimal' }, { key: 'pr', label: 'TĐ', align: 'center', type: 'decimal' }, { key: 'sf', label: 'HSE', align: 'center', type: 'decimal' }, { key: 'q', label: 'CL', align: 'center', type: 'decimal' }, { key: 't', label: 'Tổng', align: 'center', type: 'decimal' }, { key: 'rt', label: 'Loại', align: 'center' }, { key: 'cm', label: 'Nhận xét' }], rows: evalRows }], signatures: [{ role: 'Người lập biểu', hint: '(Ký, ghi rõ họ tên)', name: '' }, { role: 'Bộ phận An toàn (HSE)', hint: '(Ký, ghi rõ họ tên)', name: '' }, { role: 'Chỉ huy trưởng / PM', hint: '(Ký, đóng dấu)', name: s.pmName || '' }] };
+        },
+        buildMatrix(monthVal) {
+          const s = App.state.settings || {}, mLogs = App.state.dailyLogs.filter(l => String(l.date).startsWith(monthVal)), dates = [...new Set(mLogs.map(l => l.date))].sort(), uIds = [...new Set(mLogs.map(l => l.unitId))], lk = {};
+          mLogs.forEach(l => { lk[`${l.unitId}_${l.date}`] = l; });
+          const cols = [{ key: 'uName', label: 'Đơn vị / Tổ đội' }, ...dates.map(d => ({ key: d, label: `${d.slice(8, 10)}/${d.slice(5, 7)}`, align: 'center' })), { key: 'avg', label: 'TB/ng', align: 'right', type: 'number' }];
+          const rows = uIds.map(uid => { const obj = { uName: App.getUnitById(uid)?.name || uid, _cc: {} }; let sum = 0, cnt = 0; dates.forEach(d => { const l = lk[`${uid}_${d}`]; if (l) { sum += Number(l.actualCount) || 0; cnt++; obj[d] = `${l.actualCount}/${l.plannedCount}`; obj._cc[d] = App.getRatioBadge(App.calcRatio(l.actualCount, l.plannedCount)).printCls; } else obj[d] = '—'; }); obj.avg = cnt ? Math.round(sum / cnt) : 0; return obj; });
+          const sumRow = { uName: 'TỔNG TT', avg: 0 }; let gSum = 0; dates.forEach(d => { const ds = mLogs.filter(l => l.date === d).reduce((a, b) => a + (Number(b.actualCount) || 0), 0); sumRow[d] = App.formatNumber(ds); gSum += ds; }); sumRow.avg = dates.length ? Math.round(gSum / dates.length) : 0;
+          return { title: `MA TRẬN BIẾN ĐỘNG NHÂN LỰC THÁNG ${monthVal.slice(5, 7)}/${monthVal.slice(0, 4)}`, subtitle: `Thực tế / Kế hoạch • Ngày lập: ${App.formatDateVN(App.formatDateISO(new Date()))}`, orgName: s.orgName || 'BAN CHỈ HUY CÔNG TRƯỜNG', logoUrl: s.logoUrl || '', meta: [{ label: 'Dự án', value: s.projectName || '—' }, { label: 'Địa điểm', value: s.projectLocation || '—' }], kpis: [], aiNotes: App.getSelectedAiNotes(), sections: [{ title: 'Bảng ma trận Ngày × Đơn vị', columns: cols, rows, summaryRow: sumRow }], signatures: [{ role: 'Thư ký / Giám sát', hint: '(Ký, ghi rõ họ tên)', name: '' }, { role: 'Bộ phận An toàn (HSE)', hint: '(Ký, ghi rõ họ tên)', name: '' }, { role: 'Chỉ huy trưởng / PM', hint: '(Ký, đóng dấu)', name: s.pmName || '' }] };
+        },
+        exportWord(data, orientation, fileName) {
+          try {
+            const isL = orientation === 'landscape', pageRule = isL ? 'size:29.7cm 21.0cm;margin:1.1cm;mso-page-orientation:landscape;' : 'size:21.0cm 29.7cm;margin:1.4cm 1.4cm 1.4cm 1.8cm;mso-page-orientation:portrait;';
+            const aiHtml = data.aiNotes?.length ? `<div style="font-weight:bold;color:#1e3a8a;margin:8pt 0 4pt;">NHẬN XÉT &amp; KIẾN NGHỊ</div><div style="border:0.75pt solid #bfdbfe;background:#eff6ff;padding:6pt 10pt;font-size:9pt;"><ul>${data.aiNotes.map(n => `<li>${App.escapeHtml(n)}</li>`).join('')}</ul></div>` : '';
+            const secsHtml = data.sections.map(sec => `<div style="font-weight:bold;color:#1e3a8a;margin:8pt 0 4pt;">${App.escapeHtml(sec.title)}</div><table style="width:100%;border-collapse:collapse;font-size:${isL ? '8pt' : '9pt'};"><thead><tr>${sec.columns.map(c => `<th style="border:0.75pt solid #334155;background:#e2e8f0;padding:4pt;text-align:${c.align || 'left'};">${App.escapeHtml(c.label)}</th>`).join('')}</tr></thead><tbody>${sec.rows.map(r => `<tr>${sec.columns.map(c => `<td style="border:0.5pt solid #64748b;padding:3.5pt;text-align:${c.align || 'left'};">${this.fmtCell(r[c.key], c)}</td>`).join('')}</tr>`).join('')}</tbody>${sec.summaryRow ? `<tfoot><tr>${sec.columns.map(c => `<td style="border:0.75pt solid #334155;background:#eff6ff;padding:4pt;font-weight:bold;text-align:${c.align || 'left'};">${this.fmtCell(sec.summaryRow[c.key], c)}</td>`).join('')}</tr></tfoot>` : ''}</table>`).join('');
+            const sigHtml = `<table style="width:100%;margin-top:16pt;"><tr>${data.signatures.map(s => `<td style="width:33%;text-align:center;"><div style="font-weight:bold;">${App.escapeHtml(s.role)}</div><div style="font-size:8.5pt;font-style:italic;">${App.escapeHtml(s.hint)}</div><div style="height:44pt;"></div><div style="font-weight:bold;">${App.escapeHtml(s.name)}</div></td>`).join('')}</tr></table>`;
+            const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"/><style>@page W{${pageRule}} div.W{page:W;} body{font-family:Arial,sans-serif;}</style></head><body><div class="W"><div style="font-weight:bold;color:#334155;">${App.escapeHtml(data.orgName)}</div><div style="font-size:14pt;font-weight:bold;">${App.escapeHtml(data.title)}</div><div style="font-size:9.5pt;font-style:italic;margin-bottom:8pt;">${App.escapeHtml(data.subtitle)}</div>${secsHtml}${aiHtml}${sigHtml}</div></body></html>`;
+            const blob = new Blob(['\uFEFF', html], { type: 'application/msword;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
+            a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+            App.showToast(`Đã xuất file Word (${fileName})!`);
+          } catch (e) { console.error(e); App.showToast('Lỗi xuất Word.', 'error'); }
+        },
+        printA4(data, orientation) {
+          const logo = App.safeReportUrl(data.logoUrl), logoHtml = logo ? `<img src="${App.escapeHtml(logo)}" class="report-logo"/>` : `<div class="report-logo-badge">MP</div>`;
+          const kpiHtml = data.kpis.length ? `<div class="report-kpi-row">${data.kpis.map(k => `<div class="kpi-card"><div style="font-size:9.5px;color:#475569;">${App.escapeHtml(k.label)}</div><div style="font-size:14px;font-weight:700;color:#1e3a8a;">${App.escapeHtml(k.value)}</div></div>`).join('')}</div>` : '';
+          const aiHtml = data.aiNotes?.length ? `<div class="report-block"><div class="report-sec-title">Nhận xét &amp; Kiến nghị điều hành</div><div class="report-ai-box"><ul style="margin:0;padding-left:16px;list-style:disc;">${data.aiNotes.map(n => `<li>${App.escapeHtml(n)}</li>`).join('')}</ul></div></div>` : '';
+          const secsHtml = data.sections.map(sec => `<div class="report-block"><div class="report-sec-title">${App.escapeHtml(sec.title)}</div><table class="report-table"><thead><tr>${sec.columns.map(c => `<th style="text-align:${c.align || 'left'};">${App.escapeHtml(c.label)}</th>`).join('')}</tr></thead><tbody>${sec.rows.map(r => `<tr>${sec.columns.map(c => `<td class="${(r._cc && r._cc[c.key]) || ''}" style="text-align:${c.align || 'left'};">${this.fmtCell(r[c.key], c)}</td>`).join('')}</tr>`).join('')}</tbody>${sec.summaryRow ? `<tfoot><tr>${sec.columns.map(c => `<td style="text-align:${c.align || 'left'};">${this.fmtCell(sec.summaryRow[c.key], c)}</td>`).join('')}</tr></tfoot>` : ''}</table></div>`).join('');
+          document.getElementById('printReportArea').innerHTML = `<div class="report-sheet"><div class="report-header">${logoHtml}<div><div style="font-size:10.5px;font-weight:700;color:#334155;">${App.escapeHtml(data.orgName)}</div><div style="font-size:16px;font-weight:700;">${App.escapeHtml(data.title)}</div><div style="font-size:10.5px;font-style:italic;color:#475569;">${App.escapeHtml(data.subtitle)}</div></div></div><div class="report-meta-grid">${data.meta.map(m => `<div><b>${App.escapeHtml(m.label)}:</b> ${App.escapeHtml(m.value)}</div>`).join('')}</div>${kpiHtml}${secsHtml}${aiHtml}<div class="report-signatures">${data.signatures.map(s => `<div><div style="font-weight:700;text-transform:uppercase;">${App.escapeHtml(s.role)}</div><div style="font-style:italic;color:#475569;font-size:10px;">${App.escapeHtml(s.hint)}</div><div class="sig-space"></div><div style="font-weight:700;">${App.escapeHtml(s.name)}</div></div>`).join('')}</div></div>`;
+          const isL = orientation === 'landscape';
+          let st = document.getElementById('dynamic-print-page-style'); if (!st) { st = document.createElement('style'); st.id = 'dynamic-print-page-style'; document.head.appendChild(st); }
+          st.textContent = isL ? '@media print{@page{size:A4 landscape;margin:10mm;}}' : '@media print{@page{size:A4 portrait;margin:12mm 12mm 12mm 15mm;}}';
+          const prev = document.title; document.title = data.title; document.body.classList.toggle('print-landscape', isL); document.body.classList.toggle('print-portrait', !isL);
+          const done = () => { document.title = prev; document.body.classList.remove('print-landscape', 'print-portrait'); window.removeEventListener('afterprint', done); };
+          window.addEventListener('afterprint', done); requestAnimationFrame(() => setTimeout(() => window.print(), 70));
+        }
+      },
+
+      // --- EVENTS ---
+      bindEvents() {
+        const sb = document.getElementById('sidebar'), ov = document.getElementById('sidebarOverlay');
+        const toggleSb = o => { sb.classList.toggle('-translate-x-full', !o); ov.classList.toggle('hidden', !o); };
+        document.getElementById('openSidebarBtn').addEventListener('click', () => toggleSb(true));
+        document.getElementById('closeSidebarBtn').addEventListener('click', () => toggleSb(false));
+        ov.addEventListener('click', () => toggleSb(false));
+
+        document.getElementById('mainNav').addEventListener('click', e => { const b = e.target.closest('.nav-btn'); if (b) { this.switchTab(b.dataset.tab); toggleSb(false); } });
+        document.addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) this.switchTab(g.dataset.goto); });
+        document.getElementById('themeToggleBtn').addEventListener('click', () => this.applyTheme(!document.documentElement.classList.contains('dark'), true));
+        document.getElementById('quickDailyBtn').addEventListener('click', () => { this.ui.logView = 'daily'; this.ui.selectedDate = this.formatDateISO(new Date()); document.getElementById('logDateFilter').value = this.ui.selectedDate; this.switchTab('dailyLogs'); });
+
+        ['topAiAnalyzeBtn', 'dashAiAnalyzeBtn', 'settingsAiAnalyzeBtn'].forEach(id => document.getElementById(id).addEventListener('click', () => this.runAiAnalysis()));
+        document.getElementById('aiClearBtn').addEventListener('click', () => { this.ui.aiResult = null; this.renderAiInsightsCard(); });
+        document.getElementById('aiCheckList').addEventListener('change', e => { if (!e.target.classList.contains('ai-chk') || !this.ui.aiResult) return; const it = this.ui.aiResult.items.find(x => x.id === e.target.dataset.aiId); if (it) it.checked = e.target.checked; this.updateAiSelectedCount(); });
+
+        document.getElementById('btnGasPing').addEventListener('click', () => this.gasPing());
+        document.getElementById('btnGasPush').addEventListener('click', () => this.gasPushAll());
+        document.getElementById('btnGasPull').addEventListener('click', () => this.gasPullAll(false));
+        document.getElementById('btnCopyGsLink').addEventListener('click', () => this.copyGsLink());
+        document.getElementById('btnClearGeminiKey').addEventListener('click', () => { this.state.settings.geminiApiKey = ''; document.getElementById('cfgGeminiKey').value = ''; this.saveState(); this.showToast('Đã xóa API Key.', 'info'); });
+
+        document.getElementById('hseStatusFilter').addEventListener('change', () => this.renderHseQueue());
+        document.getElementById('hsePullBtn').addEventListener('click', () => this.gasPullAll(true));
+        document.getElementById('hseApproveAllBtn').addEventListener('click', () => { const ids = this.state.dailyLogs.filter(l => l.approvalStatus === 'CHO_DUYET').map(l => l.id); if (!ids.length) return this.showToast('Không có dòng nào đang chờ duyệt.', 'info'); this.hseUpdateLogs(ids, 'DA_DUYET'); });
+        document.getElementById('hseQueueBody').addEventListener('click', e => {
+          const b = e.target.closest('button[data-action]'); if (!b) return;
+          if (b.dataset.action === 'hse-approve') this.hseUpdateLogs([b.dataset.id], 'DA_DUYET');
+          if (b.dataset.action === 'hse-reject') {
+            this.openModal('Trả lại bản chấm quân', `<form id="rejForm" class="space-y-3 text-xs"><label class="block font-semibold">Lý do trả lại để Giám sát sửa:</label><input name="reason" required placeholder="VD: Lệch quân số qua cổng..." class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/><div class="flex justify-end gap-2"><button type="button" id="rejNo" class="px-3 py-1.5 rounded-lg border">Hủy</button><button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold">Xác nhận trả lại</button></div></form>`, 'max-w-md');
+            document.getElementById('rejNo').addEventListener('click', () => this.closeModal());
+            document.getElementById('rejForm').addEventListener('submit', ev => { ev.preventDefault(); const r = new FormData(ev.target).get('reason'); this.closeModal(); this.hseUpdateLogs([b.dataset.id], 'TRA_LAI', String(r).trim()); });
+          }
+        });
+
+        document.getElementById('dashRangeFilter').addEventListener('change', e => { this.ui.dashRange = e.target.value; document.getElementById('dashMonthFilter').classList.toggle('hidden', this.ui.dashRange !== 'month'); this.renderDashboardCharts(); });
+        document.getElementById('dashMonthFilter').addEventListener('change', e => { this.ui.dashMonth = e.target.value; this.renderDashboardCharts(); });
+        document.getElementById('openTsvPersonnelBtn').addEventListener('click', () => this.openTsvModal('personnel'));
+        document.getElementById('openTsvDailyBtn').addEventListener('click', () => this.openTsvModal('dailyLogs'));
+        document.getElementById('btnSettingsTsv').addEventListener('click', () => this.openTsvModal('personnel'));
+
+        document.querySelectorAll('.dir-subtab').forEach(b => b.addEventListener('click', () => { this.ui.dirView = b.dataset.dirView; this.renderDirectory(); }));
+        ['unitSearchInput', 'unitGroupFilter'].forEach(id => document.getElementById(id).addEventListener('input', () => this.renderUnitsTable()));
+        ['personSearchInput', 'personGroupFilter', 'personUnitFilter', 'personSafetyFilter'].forEach(id => document.getElementById(id).addEventListener('input', () => this.renderPersonnelTable()));
+        document.getElementById('addUnitBtn').addEventListener('click', () => this.openUnitModal(null, ''));
+        document.getElementById('addPersonnelBtn').addEventListener('click', () => this.openPersonnelModal(null, ''));
+
+        document.getElementById('hierarchyTreeContainer').addEventListener('click', e => { const b = e.target.closest('button[data-action]'); if (!b) return; if (b.dataset.action === 'add-child-unit') this.openUnitModal(null, b.dataset.id); if (b.dataset.action === 'add-member') this.openPersonnelModal(null, b.dataset.id); if (b.dataset.action === 'edit-unit') this.openUnitModal(b.dataset.id, ''); if (b.dataset.action === 'view-person') this.openPersonnelDetailModal(b.dataset.id); });
+        document.getElementById('unitsTableBody').addEventListener('click', e => { const b = e.target.closest('button[data-action]'); if (!b) return; if (b.dataset.action === 'edit') this.openUnitModal(b.dataset.id, ''); if (b.dataset.action === 'delete') this.confirmDeleteUnit(b.dataset.id); });
+        document.getElementById('personnelTableBody').addEventListener('click', e => { const b = e.target.closest('button[data-action]'); if (!b) return; const p = this.state.personnel.find(x => x.id === b.dataset.id); if (b.dataset.action === 'preview' && p) this.openFilePreviewModal(p.fullName, p.docUrl); if (b.dataset.action === 'view') this.openPersonnelDetailModal(b.dataset.id); if (b.dataset.action === 'edit') this.openPersonnelModal(b.dataset.id, ''); if (b.dataset.action === 'delete') this.confirmDeletePersonnel(b.dataset.id); });
+
+        document.querySelectorAll('.log-subtab').forEach(b => b.addEventListener('click', () => { this.ui.logView = b.dataset.logView; this.renderDailyLogs(); }));
+        document.getElementById('logDateFilter').addEventListener('change', e => { this.ui.selectedDate = e.target.value; this.renderDailyGrid(); });
+        document.getElementById('logGroupFilter').addEventListener('change', () => this.renderDailyGrid());
+        document.getElementById('matrixMonthFilter').addEventListener('change', e => { this.ui.selectedMonth = e.target.value; this.renderMatrixTable(); });
+        document.getElementById('dailyGridBody').addEventListener('input', e => { if (e.target.classList.contains('grid-planned') || e.target.classList.contains('grid-actual')) { const tr = e.target.closest('tr'); if (tr) this.updateDailyGridRowRatio(tr); this.updateDailyGridSummary(); } });
+        document.getElementById('saveDailyGridBtn').addEventListener('click', () => this.saveDailyGrid());
+        document.getElementById('copyYesterdayBtn').addEventListener('click', () => this.copyFromYesterday());
+        document.getElementById('fillPlanBtn').addEventListener('click', () => this.fillActualFromPlan());
+
+        document.getElementById('printMatrixLandscapeBtn').addEventListener('click', () => this.reports.printA4(this.reports.buildMatrix(document.getElementById('matrixMonthFilter').value || this.ui.selectedMonth), 'landscape'));
+        document.getElementById('wordMatrixLandscapeBtn').addEventListener('click', () => { const m = document.getElementById('matrixMonthFilter').value || this.ui.selectedMonth; this.reports.exportWord(this.reports.buildMatrix(m), 'landscape', `MaTran_NhanLuc_${m}.doc`); });
+
+        document.getElementById('evalPeriodFilter').addEventListener('change', () => this.renderEvaluations());
+        document.getElementById('addEvalBtn').addEventListener('click', () => this.openEvalModal(null));
+        document.getElementById('evaluationsTableBody').addEventListener('click', e => { const b = e.target.closest('button[data-action]'); if (!b) return; if (b.dataset.action === 'edit') this.openEvalModal(b.dataset.id); if (b.dataset.action === 'delete') this.confirmDeleteEval(b.dataset.id); });
+        document.getElementById('printEvalPortraitBtn').addEventListener('click', () => this.reports.printA4(this.reports.buildSummary(this.ui.selectedMonth, document.getElementById('evalPeriodFilter').value || 'ALL'), 'portrait'));
+        document.getElementById('wordEvalPortraitBtn').addEventListener('click', () => this.reports.exportWord(this.reports.buildSummary(this.ui.selectedMonth, document.getElementById('evalPeriodFilter').value || 'ALL'), 'portrait', `BaoCao_TongHop_${this.ui.selectedMonth}.doc`));
+
+        document.getElementById('exportRawExcelBtn').addEventListener('click', () => this.exportRawExcel());
+        document.getElementById('btnPrintSummaryA4').addEventListener('click', () => this.reports.printA4(this.reports.buildSummary(document.getElementById('reportMonthSelect').value || this.ui.selectedMonth, document.getElementById('reportPeriodSelect').value || 'ALL'), 'portrait'));
+        document.getElementById('btnPrintMatrixA4').addEventListener('click', () => this.reports.printA4(this.reports.buildMatrix(document.getElementById('reportMonthSelect').value || this.ui.selectedMonth), 'landscape'));
+        document.getElementById('btnWordSummary').addEventListener('click', () => { const m = document.getElementById('reportMonthSelect').value || this.ui.selectedMonth; this.reports.exportWord(this.reports.buildSummary(m, document.getElementById('reportPeriodSelect').value || 'ALL'), 'portrait', `BaoCao_TongHop_${m}.doc`); });
+        document.getElementById('btnWordMatrix').addEventListener('click', () => { const m = document.getElementById('reportMonthSelect').value || this.ui.selectedMonth; this.reports.exportWord(this.reports.buildMatrix(m), 'landscape', `MaTran_BienDong_${m}.doc`); });
+
+        document.getElementById('settingsForm').addEventListener('submit', e => {
+          e.preventDefault();
+          this.state.settings = { projectName: document.getElementById('cfgProjectName').value.trim() || 'Dự án mới', orgName: document.getElementById('cfgOrgName').value.trim() || 'BAN CHỈ HUY CÔNG TRƯỜNG', projectLocation: document.getElementById('cfgProjectLocation').value.trim(), pmName: document.getElementById('cfgPmName').value.trim(), logoUrl: document.getElementById('cfgLogoUrl').value.trim(), gasUrl: document.getElementById('cfgGasUrl').value.trim(), geminiApiKey: document.getElementById('cfgGeminiKey').value.trim(), geminiModel: document.getElementById('cfgGeminiModel').value.trim() || 'gemini-2.5-flash' };
+          this.saveState(); this.renderHeaderMeta(); this.updateSyncBadge(this.state.settings.gasUrl ? 'Chưa đồng bộ' : 'Offline', 'neutral'); this.showToast('Đã lưu cấu hình!');
+        });
+
+        document.getElementById('exportJsonBtn').addEventListener('click', () => this.exportJson());
+        document.getElementById('importJsonInput').addEventListener('change', e => this.handleImportJson(e));
+        document.getElementById('resetMockBtn').addEventListener('click', () => this.openConfirmModal('Khôi phục dữ liệu mẫu?', 'Thay thế toàn bộ dữ liệu hiện tại bằng dữ liệu mẫu 14 ngày?', () => { this.state = this.createMockData(); this.saveState(); this.renderHeaderMeta(); this.renderAll(); this.showToast('Đã khôi phục mẫu!'); }));
+        document.getElementById('modalCloseBtn').addEventListener('click', () => this.closeModal());
+        document.getElementById('modalBackdrop').addEventListener('click', e => { if (e.target.id === 'modalBackdrop') this.closeModal(); });
+      },
+
+      switchTab(id) {
+        this.ui.activeTab = id;
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${id}`));
+        document.querySelectorAll('.nav-btn').forEach(b => { const act = b.dataset.tab === id; b.className = `nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${act ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`; });
+        document.getElementById('topbarTitle').textContent = this.TAB_TITLES[id] || 'MANPOWER PRO';
+        this.renderActiveTab();
+      },
+      renderHeaderMeta() { const now = new Date(), days = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']; document.getElementById('topbarDate').textContent = `${days[now.getDay()]}, ${this.formatDateVN(this.formatDateISO(now))}`; document.getElementById('sidebarProjectName').textContent = this.state.settings.projectName || 'Dự án xây dựng'; },
+      renderAll() { this.updatePendingBadges(); this.renderActiveTab(); },
+      renderActiveTab() { if (this.ui.activeTab === 'dashboard') this.renderDashboard(); if (this.ui.activeTab === 'directory') this.renderDirectory(); if (this.ui.activeTab === 'dailyLogs') this.renderDailyLogs(); if (this.ui.activeTab === 'evaluations') this.renderEvaluations(); if (this.ui.activeTab === 'settings') this.renderSettings(); },
+
+      // --- RENDER TABS 1-5 ---
+      renderDashboard() {
+        const today = this.formatDateISO(new Date()), m = today.slice(0, 7);
+        let refDate = today, refLogs = this.state.dailyLogs.filter(l => l.date === today);
+        if (!refLogs.length && this.state.dailyLogs.length) { const ds = [...new Set(this.state.dailyLogs.map(l => l.date))].sort(); refDate = ds[ds.length - 1]; refLogs = this.state.dailyLogs.filter(l => l.date === refDate); }
+        const totA = refLogs.reduce((s, l) => s + (Number(l.actualCount) || 0), 0), totP = refLogs.reduce((s, l) => s + (Number(l.plannedCount) || 0), 0), ratio = this.calcRatio(totA, totP), rb = this.getRatioBadge(ratio);
+        const byDay = {}; this.state.dailyLogs.filter(l => String(l.date).startsWith(m)).forEach(l => { byDay[l.date] = (byDay[l.date] || 0) + (Number(l.actualCount) || 0); });
+        const dVals = Object.values(byDay), avgM = dVals.length ? dVals.reduce((a, b) => a + b, 0) / dVals.length : 0;
+        const red = refLogs.filter(l => this.calcRatio(l.actualCount, l.plannedCount) < 80), shortAll = refLogs.filter(l => this.calcRatio(l.actualCount, l.plannedCount) < 95);
+        const pendingCnt = this.state.dailyLogs.filter(l => l.approvalStatus === 'CHO_DUYET').length;
+
+        document.getElementById('kpiGrid').innerHTML = `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5"><div class="text-xs text-slate-500">Quân số hôm nay (${this.formatDateVN(refDate)})</div><div class="mt-2 flex items-baseline gap-2"><span class="text-2xl font-bold">${this.formatNumber(totA)}</span><span class="text-xs text-slate-500">/ ${this.formatNumber(totP)} KH</span></div><div class="mt-1.5 text-xs ${pendingCnt ? 'text-amber-600 font-semibold' : 'text-slate-500'}">${pendingCnt ? pendingCnt + ' dòng đang chờ HSE duyệt' : refLogs.length + ' đơn vị ghi nhận'}</div></div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5"><div class="text-xs text-slate-500">Trung bình quân số tháng ${m.slice(5, 7)}</div><div class="mt-2 flex items-baseline gap-2"><span class="text-2xl font-bold text-blue-600">${this.formatNumber(avgM)}</span><span class="text-xs text-slate-500">người/ngày</span></div><div class="mt-1.5 text-xs text-slate-500">Trên ${dVals.length} ngày có dữ liệu</div></div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5"><div class="text-xs text-slate-500">% Đạt kế hoạch toàn dự án</div><div class="mt-2 flex items-center gap-2"><span class="text-2xl font-bold">${this.formatDecimal(ratio, 1)}%</span><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${rb.cls}">${ratio >= 95 ? 'Đạt chuẩn' : ratio >= 80 ? 'Lưu ý' : 'Báo động'}</span></div><div class="mt-3 w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full ${rb.bar}" style="width:${Math.min(100, ratio)}%"></div></div></div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5"><div class="text-xs text-slate-500">Đơn vị hụt quân</div><div class="mt-2 flex items-baseline gap-2"><span class="text-2xl font-bold ${red.length ? 'text-rose-600' : 'text-emerald-600'}">${red.length}</span><span class="text-xs text-slate-500">đơn vị báo đỏ (&lt;80%)</span></div><div class="mt-1.5 text-xs text-slate-500">Tổng ${shortAll.length} đơn vị dưới 95%</div></div>`;
+
+        this.renderAiInsightsCard(); this.renderDashboardCharts();
+        document.getElementById('shortageAlertsList').innerHTML = shortAll.length ? shortAll.map(l => { const u = this.getUnitById(l.unitId), b = this.getRatioBadge(this.calcRatio(l.actualCount, l.plannedCount)); return `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-bold truncate">${this.escapeHtml(u?.name || l.unitId)}</div><div class="text-[11px] text-slate-500 truncate">${this.escapeHtml(l.note || 'Thiếu ' + (l.plannedCount - l.actualCount) + ' người')}</div></div><div class="text-right shrink-0"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${b.cls}">${b.text}</span><div class="text-[11px] text-slate-500">${l.actualCount}/${l.plannedCount}</div></div></div>`; }).join('') : '<div class="text-xs text-emerald-600 py-4 text-center">Tất cả đơn vị đạt &ge; 95% kế hoạch.</div>';
+        const safeWarns = this.state.personnel.map(p => ({ ...p, d: this.daysUntil(p.safetyCardExpiry) })).filter(p => p.d !== null && p.d <= 30).sort((a, b) => a.d - b.d);
+        document.getElementById('safetyAlertsList').innerHTML = safeWarns.length ? safeWarns.map(p => { const u = this.getUnitById(p.unitId), exp = p.d < 0; return `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-bold truncate">${this.escapeHtml(p.fullName)} <span class="font-normal text-slate-500">(${this.escapeHtml(p.position)})</span></div><div class="text-[11px] text-slate-500 truncate">${this.escapeHtml(u?.name || '—')} • Hạn: ${this.formatDateVN(p.safetyCardExpiry)}</div></div><span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-bold ${exp ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}">${exp ? 'Quá hạn ' + Math.abs(p.d) + 'ng' : 'Còn ' + p.d + 'ng'}</span></div>`; }).join('') : '<div class="text-xs text-emerald-600 py-4 text-center">Không có thẻ ATLĐ hết hạn trong 30 ngày tới.</div>';
+      },
+
+      renderDirectory() {
+        document.querySelectorAll('.dir-subtab').forEach(b => { const a = b.dataset.dirView === this.ui.dirView; b.className = `dir-subtab px-3.5 py-2 rounded-lg text-xs font-semibold transition ${a ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-xs' : 'text-slate-600 dark:text-slate-400'}`; });
+        ['tree', 'units', 'personnel'].forEach(v => document.getElementById(`dir${v[0].toUpperCase() + v.slice(1)}View`).classList.toggle('hidden', this.ui.dirView !== v));
+        const pf = document.getElementById('personUnitFilter'); if (pf) { const cur = pf.value; pf.innerHTML = '<option value="ALL">Tất cả đơn vị</option>' + this.state.units.map(u => `<option value="${this.escapeHtml(u.id)}">${this.escapeHtml(u.name)}</option>`).join(''); if ([...pf.options].some(o => o.value === cur)) pf.value = cur; }
+        if (this.ui.dirView === 'tree') this.renderHierarchyTree(); if (this.ui.dirView === 'units') this.renderUnitsTable(); if (this.ui.dirView === 'personnel') this.renderPersonnelTable();
+      },
+      renderHierarchyTree() {
+        const cnts = { CHU_DAU_TU: 0, NHA_THAU_CHINH: 0, NHA_THAU_PHU: 0, TO_DOI: 0, CONG_NHAN: 0 };
+        this.state.units.forEach(u => { if (cnts[u.groupType] !== undefined) cnts[u.groupType]++; }); cnts.CONG_NHAN = this.state.personnel.filter(p => p.groupType === 'CONG_NHAN').length;
+        document.getElementById('groupCountsBar').innerHTML = Object.keys(cnts).map(k => `<span class="px-2 py-0.5 rounded-full ${this.GROUP_META[k].badge}">${this.GROUP_META[k].label}: ${cnts[k]}</span>`).join('');
+        const uSet = new Set(this.state.units.map(u => u.id)), roots = this.state.units.filter(u => !u.parentUnitId || !uSet.has(u.parentUnitId));
+        const draw = (u, depth = 0) => {
+          const meta = this.GROUP_META[u.groupType] || { label: u.groupType, badge: 'bg-slate-100' }, ch = this.state.units.filter(x => x.parentUnitId === u.id), mems = this.state.personnel.filter(p => p.unitId === u.id);
+          return `<div class="${depth === 0 ? '' : 'ml-4 sm:ml-7 border-l-2 border-slate-200 dark:border-slate-800 pl-3 sm:pl-4'} space-y-2"><div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4"><div class="flex flex-wrap justify-between gap-2"><div><div class="flex flex-wrap items-center gap-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${meta.badge}">${meta.label}</span><span class="text-sm font-bold">${this.escapeHtml(u.name)}</span><span class="text-xs text-slate-500">• KH: <b>${this.formatNumber(u.planHeadcount)}</b></span></div><div class="text-xs text-slate-500 mt-1">Đầu mối: ${this.escapeHtml(u.contactName || '—')} (${this.escapeHtml(u.phone || '—')}) • ${this.escapeHtml(u.scope || '—')}</div></div><div class="flex gap-1.5"><button data-action="add-child-unit" data-id="${this.escapeHtml(u.id)}" class="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-semibold">+ Cấp con</button><button data-action="add-member" data-id="${this.escapeHtml(u.id)}" class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-semibold">+ Nhân sự</button><button data-action="edit-unit" data-id="${this.escapeHtml(u.id)}" class="px-2 py-1 rounded-lg text-slate-500 text-[11px] font-semibold">Sửa</button></div></div>${mems.length ? `<div class="mt-2.5 flex flex-wrap gap-1.5">${mems.map(m => `<button data-action="view-person" data-id="${this.escapeHtml(m.id)}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">${(this.daysUntil(m.safetyCardExpiry) ?? 99) <= 30 ? '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>' : ''}<b>${this.escapeHtml(m.fullName)}</b><span class="text-[10px] text-slate-500">${this.escapeHtml(m.position)}</span></button>`).join('')}</div>` : ''}</div>${ch.map(c => draw(c, depth + 1)).join('')}</div>`;
+        };
+        document.getElementById('hierarchyTreeContainer').innerHTML = roots.length ? roots.map(r => draw(r, 0)).join('') : '<div class="py-8 text-center text-xs text-slate-400">Chưa có đơn vị.</div>';
+      },
+      renderUnitsTable() {
+        const q = this.removeAccents(document.getElementById('unitSearchInput').value), gf = document.getElementById('unitGroupFilter').value;
+        const rows = this.state.units.filter(u => (gf === 'ALL' || u.groupType === gf) && (!q || this.removeAccents(`${u.name} ${u.contactName} ${u.phone} ${u.scope}`).includes(q)));
+        document.getElementById('unitsTableBody').innerHTML = rows.length ? rows.map(u => { const m = this.GROUP_META[u.groupType] || { label: u.groupType, badge: 'bg-slate-100' }; return `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40"><td class="py-3 px-4"><div class="font-semibold">${this.escapeHtml(u.name)}</div><div class="text-[11px] text-slate-500">${this.getUnitById(u.parentUnitId)?.name || 'Cấp cao nhất'}</div></td><td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${m.badge}">${m.label}</span></td><td class="py-3 px-4 text-xs"><div>${this.escapeHtml(u.contactName || '—')}</div><div class="text-slate-500">${this.escapeHtml(u.phone || '')}</div></td><td class="py-3 px-4 text-xs max-w-xs">${this.escapeHtml(u.scope || '—')}</td><td class="py-3 px-4 text-right font-bold">${this.formatNumber(u.planHeadcount)}</td><td class="py-3 px-4 text-xs">${this.escapeHtml(u.status)}</td><td class="py-3 px-4 text-right whitespace-nowrap"><button data-action="edit" data-id="${this.escapeHtml(u.id)}" class="px-2 py-1 text-xs text-blue-600 font-semibold">Sửa</button><button data-action="delete" data-id="${this.escapeHtml(u.id)}" class="px-2 py-1 text-xs text-rose-600 font-semibold">Xóa</button></td></tr>`; }).join('') : '<tr><td colspan="7" class="py-8 text-center text-xs text-slate-400">Không tìm thấy đơn vị.</td></tr>';
+      },
+      renderPersonnelTable() {
+        const q = this.removeAccents(document.getElementById('personSearchInput').value), gf = document.getElementById('personGroupFilter').value, uf = document.getElementById('personUnitFilter').value, sf = document.getElementById('personSafetyFilter').value;
+        const rows = this.state.personnel.filter(p => { if (gf !== 'ALL' && p.groupType !== gf) return false; if (uf !== 'ALL' && p.unitId !== uf) return false; const d = this.daysUntil(p.safetyCardExpiry); if (sf === 'WARNING' && !(d !== null && d <= 30)) return false; if (sf === 'VALID' && !(d !== null && d > 30)) return false; return !q || this.removeAccents(`${p.fullName} ${p.position} ${p.phone} ${p.idCard} ${this.getUnitById(p.unitId)?.name || ''}`).includes(q); });
+        document.getElementById('personnelTableBody').innerHTML = rows.length ? rows.map(p => {
+          const m = this.GROUP_META[p.groupType] || { label: p.groupType, badge: 'bg-slate-100' }, d = this.daysUntil(p.safetyCardExpiry);
+          const sb = d === null ? '<span class="text-xs text-slate-400">—</span>' : d < 0 ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700">${this.formatDateVN(p.safetyCardExpiry)} (Quá hạn)</span>` : d <= 30 ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-700">${this.formatDateVN(p.safetyCardExpiry)} (${d}ng)</span>` : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700">${this.formatDateVN(p.safetyCardExpiry)}</span>`;
+          const previewBtn = p.docUrl ? `<button data-action="preview" data-id="${this.escapeHtml(p.id)}" class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold">Xem hồ sơ</button>` : '';
+          return `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40"><td class="py-3 px-4 font-semibold">${this.escapeHtml(p.fullName)}</td><td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${m.badge}">${m.label}</span><div class="text-xs text-slate-500 mt-0.5">${this.escapeHtml(this.getUnitById(p.unitId)?.name || '—')}</div></td><td class="py-3 px-4 text-xs">${this.escapeHtml(p.position || '—')}</td><td class="py-3 px-4 text-xs"><div class="font-mono">${this.escapeHtml(p.idCard || '—')}</div><div class="text-slate-500">${this.escapeHtml(p.phone || '')}</div></td><td class="py-3 px-4">${sb}</td><td class="py-3 px-4 text-xs">${this.escapeHtml(p.status)}</td><td class="py-3 px-4 text-right whitespace-nowrap space-x-1">${previewBtn}<button data-action="view" data-id="${this.escapeHtml(p.id)}" class="px-2 py-1 text-xs font-semibold">Chi tiết</button><button data-action="edit" data-id="${this.escapeHtml(p.id)}" class="px-2 py-1 text-xs text-blue-600 font-semibold">Sửa</button><button data-action="delete" data-id="${this.escapeHtml(p.id)}" class="px-2 py-1 text-xs text-rose-600 font-semibold">Xóa</button></td></tr>`;
+        }).join('') : '<tr><td colspan="7" class="py-8 text-center text-xs text-slate-400">Không tìm thấy nhân sự.</td></tr>';
+      },
+
+      renderDailyLogs() {
+        document.querySelectorAll('.log-subtab').forEach(b => { const a = b.dataset.logView === this.ui.logView; b.className = `log-subtab px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${a ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-xs' : 'text-slate-600 dark:text-slate-400'}`; });
+        document.getElementById('logDailyView').classList.toggle('hidden', this.ui.logView !== 'daily');
+        document.getElementById('logHseView').classList.toggle('hidden', this.ui.logView !== 'hse');
+        document.getElementById('logMatrixView').classList.toggle('hidden', this.ui.logView !== 'matrix');
+        document.getElementById('dailyActionButtons').classList.toggle('hidden', this.ui.logView !== 'daily');
+        if (this.ui.logView === 'daily') this.renderDailyGrid();
+        else if (this.ui.logView === 'hse') this.renderHseQueue();
+        else this.renderMatrixTable();
+      },
+      renderDailyGrid() {
+        const dVal = document.getElementById('logDateFilter').value || this.ui.selectedDate, gf = document.getElementById('logGroupFilter').value, dLogs = this.state.dailyLogs.filter(l => l.date === dVal);
+        document.getElementById('logDayWeather').value = dLogs.find(l => l.weather)?.weather || 'Nắng ráo';
+        const us = this.state.units.filter(u => u.status === 'Đang hoạt động' && (gf === 'ALL' || u.groupType === gf));
+        document.getElementById('dailyGridBody').innerHTML = us.length ? us.map(u => {
+          const l = dLogs.find(x => x.unitId === u.id), p = l ? l.plannedCount : u.planHeadcount, a = l ? l.actualCount : 0, sh = l ? l.shift : 'Ca ngày', b = this.getRatioBadge(this.calcRatio(a, p)), m = this.GROUP_META[u.groupType] || { label: u.groupType, badge: 'bg-slate-100' };
+          return `<tr data-unit-id="${this.escapeHtml(u.id)}"><td class="py-2.5 px-4"><div class="font-semibold text-xs">${this.escapeHtml(u.name)}</div><span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${m.badge}">${m.label}</span></td><td class="py-2 px-3"><input type="number" min="0" class="grid-planned w-full px-2 py-1.5 rounded-lg border bg-slate-50 dark:bg-slate-800 text-xs text-right" value="${p}"/></td><td class="py-2 px-3"><input type="number" min="0" class="grid-actual w-full px-2 py-1.5 rounded-lg border bg-white dark:bg-slate-900 text-xs text-right font-bold" value="${a}"/></td><td class="py-2 px-3 text-center"><span class="grid-ratio-badge px-2 py-0.5 rounded-full text-xs font-bold ${b.cls}">${b.text}</span></td><td class="py-2 px-3"><select class="grid-shift w-full px-2 py-1.5 rounded-lg border bg-slate-50 dark:bg-slate-800 text-xs"><option ${sh === 'Ca ngày' ? 'selected' : ''}>Ca ngày</option><option ${sh === 'Ca đêm' ? 'selected' : ''}>Ca đêm</option><option ${sh === 'Tăng ca' ? 'selected' : ''}>Tăng ca</option></select></td><td class="py-2 px-3"><input type="text" class="grid-area w-full px-2 py-1.5 rounded-lg border bg-slate-50 dark:bg-slate-800 text-xs" value="${this.escapeHtml(l?.area || '')}"/></td><td class="py-2 px-3"><input type="text" class="grid-note w-full px-2 py-1.5 rounded-lg border bg-slate-50 dark:bg-slate-800 text-xs" value="${this.escapeHtml(l?.note || '')}"/></td></tr>`;
+        }).join('') : '<tr><td colspan="7" class="py-8 text-center text-xs text-slate-400">Không có đơn vị hoạt động.</td></tr>';
+        this.updateDailyGridSummary();
+      },
+      updateDailyGridRowRatio(tr) { const b = this.getRatioBadge(this.calcRatio(tr.querySelector('.grid-actual').value, tr.querySelector('.grid-planned').value)), sp = tr.querySelector('.grid-ratio-badge'); sp.className = `grid-ratio-badge px-2 py-0.5 rounded-full text-xs font-bold ${b.cls}`; sp.textContent = b.text; },
+      updateDailyGridSummary() { const dVal = document.getElementById('logDateFilter').value || this.ui.selectedDate; let tp = 0, ta = 0; document.querySelectorAll('#dailyGridBody tr[data-unit-id]').forEach(tr => { tp += Number(tr.querySelector('.grid-planned').value) || 0; ta += Number(tr.querySelector('.grid-actual').value) || 0; }); const b = this.getRatioBadge(this.calcRatio(ta, tp)); document.getElementById('dailySummaryBadge').innerHTML = `Tổng ${this.formatDateVN(dVal)}: <b class="ml-1">${this.formatNumber(ta)} / ${this.formatNumber(tp)}</b> <span class="ml-1 px-2 py-0.5 rounded-full ${b.cls}">${b.text}</span>`; },
+      saveDailyGrid() {
+        const dVal = document.getElementById('logDateFilter').value || this.ui.selectedDate, wVal = document.getElementById('logDayWeather').value.trim() || 'Nắng ráo';
+        document.querySelectorAll('#dailyGridBody tr[data-unit-id]').forEach(tr => {
+          const uid = tr.dataset.unitId, idx = this.state.dailyLogs.findIndex(l => l.date === dVal && l.unitId === uid);
+          const rec = { id: idx > -1 ? this.state.dailyLogs[idx].id : this.uid('log'), date: dVal, unitId: uid, plannedCount: Math.max(0, Number(tr.querySelector('.grid-planned').value) || 0), actualCount: Math.max(0, Number(tr.querySelector('.grid-actual').value) || 0), shift: tr.querySelector('.grid-shift').value, area: tr.querySelector('.grid-area').value.trim(), weather: wVal, note: tr.querySelector('.grid-note').value.trim(), approvalStatus: 'DA_DUYET', submittedBy: 'BCH', approvedBy: 'BCH', approvedAt: '', rejectReason: '' };
+          if (idx > -1) this.state.dailyLogs[idx] = rec; else this.state.dailyLogs.push(rec);
+        });
+        this.saveState(); this.showToast(`Đã lưu chấm quân ngày ${this.formatDateVN(dVal)}!`);
+      },
+      copyFromYesterday() {
+        const dVal = document.getElementById('logDateFilter').value || this.ui.selectedDate, prev = this.formatDateISO(this.addDays(new Date(`${dVal}T00:00:00`), -1)), pLogs = this.state.dailyLogs.filter(l => l.date === prev);
+        if (!pLogs.length) return this.showToast(`Không có dữ liệu ngày ${this.formatDateVN(prev)}.`, 'warning');
+        document.querySelectorAll('#dailyGridBody tr[data-unit-id]').forEach(tr => { const l = pLogs.find(x => x.unitId === tr.dataset.unitId); if (l) { tr.querySelector('.grid-planned').value = l.plannedCount; tr.querySelector('.grid-actual').value = l.actualCount; tr.querySelector('.grid-area').value = l.area || ''; this.updateDailyGridRowRatio(tr); } });
+        this.updateDailyGridSummary(); this.showToast(`Đã chép từ ${this.formatDateVN(prev)}.`, 'info');
+      },
+      fillActualFromPlan() { document.querySelectorAll('#dailyGridBody tr[data-unit-id]').forEach(tr => { tr.querySelector('.grid-actual').value = tr.querySelector('.grid-planned').value; this.updateDailyGridRowRatio(tr); }); this.updateDailyGridSummary(); this.showToast('Đã điền Thực tế = Kế hoạch.', 'info'); },
+      renderMatrixTable() {
+        const m = document.getElementById('matrixMonthFilter').value || this.ui.selectedMonth, mLogs = this.state.dailyLogs.filter(l => String(l.date).startsWith(m)), dates = [...new Set(mLogs.map(l => l.date))].sort(), box = document.getElementById('matrixTableContainer');
+        if (!dates.length) { box.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Không có dữ liệu tháng này.</div>'; return; }
+        const uIds = [...new Set(mLogs.map(l => l.unitId))], lk = {}; mLogs.forEach(l => { lk[`${l.unitId}_${l.date}`] = l; });
+        box.innerHTML = `<table class="w-full text-left border-collapse text-xs"><thead class="bg-slate-50 dark:bg-slate-800 border-b"><tr><th class="py-2.5 px-3 sticky left-0 bg-slate-50 dark:bg-slate-800">Đơn vị / Ngày</th>${dates.map(d => `<th class="py-2 px-2 text-center">${d.slice(8, 10)}/${d.slice(5, 7)}</th>`).join('')}<th class="py-2 px-3 text-right">TB/ng</th></tr></thead><tbody class="divide-y divide-slate-100 dark:divide-slate-800">${uIds.map(uid => { let sum = 0, cnt = 0; const tds = dates.map(d => { const l = lk[`${uid}_${d}`]; if (!l) return '<td class="p-2 text-center text-slate-300">—</td>'; sum += Number(l.actualCount) || 0; cnt++; const b = this.getRatioBadge(this.calcRatio(l.actualCount, l.plannedCount)); return `<td class="p-1.5 text-center whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${b.cls}">${l.actualCount}/${l.plannedCount}</span></td>`; }).join(''); return `<tr><td class="py-2 px-3 font-semibold sticky left-0 bg-white dark:bg-slate-900 whitespace-nowrap">${this.escapeHtml(this.getUnitById(uid)?.name || uid)}</td>${tds}<td class="py-2 px-3 text-right font-bold">${this.formatNumber(cnt ? sum / cnt : 0)}</td></tr>`; }).join('')}</tbody><tfoot class="bg-slate-100 dark:bg-slate-800 font-bold"><tr><td class="py-2 px-3 sticky left-0 bg-slate-100 dark:bg-slate-800">Tổng TT</td>${dates.map(d => `<td class="py-2 px-2 text-center">${this.formatNumber(mLogs.filter(l => l.date === d).reduce((s, l) => s + (Number(l.actualCount) || 0), 0))}</td>`).join('')}<td class="py-2 px-3 text-right">—</td></tr></tfoot></table>`;
+      },
+
+      renderEvaluations() {
+        const sel = document.getElementById('evalPeriodFilter'), cur = sel.value, ps = [...new Set(this.state.evaluations.map(e => e.period))].sort().reverse();
+        sel.innerHTML = '<option value="ALL">Tất cả kỳ đánh giá</option>' + ps.map(p => `<option value="${this.escapeHtml(p)}">${this.escapeHtml(p)}</option>`).join(''); if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+        const f = sel.value, list = this.state.evaluations.filter(e => f === 'ALL' || e.period === f).slice().sort((a, b) => (Number(b.totalScore) || 0) - (Number(a.totalScore) || 0)), cnt = { A: 0, B: 0, C: 0, D: 0 }; list.forEach(e => { if (cnt[e.rating] !== undefined) cnt[e.rating]++; });
+        document.getElementById('evalSummaryCards').innerHTML = [{ r: 'A', t: 'Loại A (≥8.5)', c: 'text-emerald-600' }, { r: 'B', t: 'Loại B (7.0–8.4)', c: 'text-blue-600' }, { r: 'C', t: 'Loại C (5.5–6.9)', c: 'text-amber-600' }, { r: 'D', t: 'Loại D (<5.5)', c: 'text-rose-600' }].map(x => `<div class="bg-white dark:bg-slate-900 rounded-2xl border p-4"><div class="text-xs text-slate-500">${x.t}</div><div class="text-2xl font-bold mt-1 ${x.c}">${cnt[x.r]}</div></div>`).join('');
+        this.renderEvalTabChart();
+        document.getElementById('evaluationsTableBody').innerHTML = list.length ? list.map((ev, i) => `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40"><td class="py-3 px-4 font-bold text-slate-500">#${i + 1}</td><td class="py-3 px-4 font-semibold">${this.escapeHtml(this.getUnitById(ev.unitId)?.name || ev.unitId)}</td><td class="py-3 px-4 text-xs">${this.escapeHtml(ev.period)}</td><td class="py-3 px-2 text-center">${this.formatDecimal(ev.scoreAttendance)}</td><td class="py-3 px-2 text-center">${this.formatDecimal(ev.scoreProgress)}</td><td class="py-3 px-2 text-center">${this.formatDecimal(ev.scoreSafety)}</td><td class="py-3 px-2 text-center">${this.formatDecimal(ev.scoreQuality)}</td><td class="py-3 px-4 font-bold">${this.formatDecimal(ev.totalScore)} / 10</td><td class="py-3 px-2 text-center"><span class="px-2 py-0.5 rounded-full text-xs font-bold ${this.getRatingBadge(ev.rating)}">${ev.rating}</span></td><td class="py-3 px-4 text-xs max-w-xs">${this.escapeHtml(ev.comment || '—')}</td><td class="py-3 px-4 text-right whitespace-nowrap"><button data-action="edit" data-id="${this.escapeHtml(ev.id)}" class="px-2 py-1 text-xs text-blue-600 font-semibold">Sửa</button><button data-action="delete" data-id="${this.escapeHtml(ev.id)}" class="px-2 py-1 text-xs text-rose-600 font-semibold">Xóa</button></td></tr>`).join('') : '<tr><td colspan="11" class="py-8 text-center text-xs text-slate-400">Chưa có đánh giá.</td></tr>';
+      },
+      renderSettings() {
+        const s = this.state.settings || {};
+        document.getElementById('cfgProjectName').value = s.projectName || ''; document.getElementById('cfgOrgName').value = s.orgName || ''; document.getElementById('cfgProjectLocation').value = s.projectLocation || ''; document.getElementById('cfgPmName').value = s.pmName || ''; document.getElementById('cfgLogoUrl').value = s.logoUrl || ''; document.getElementById('cfgGasUrl').value = s.gasUrl || ''; document.getElementById('cfgGeminiKey').value = s.geminiApiKey || ''; document.getElementById('cfgGeminiModel').value = s.geminiModel || 'gemini-2.5-flash';
+        const rp = document.getElementById('reportPeriodSelect'); if (rp) { const ps = [...new Set(this.state.evaluations.map(e => e.period))].sort().reverse(); rp.innerHTML = '<option value="ALL">Tất cả kỳ đánh giá</option>' + ps.map(p => `<option value="${this.escapeHtml(p)}">${this.escapeHtml(p)}</option>`).join(''); }
+      },
+
+      // --- MODALS & CRUD ---
+      openModal(title, html, maxW = 'max-w-lg') { document.getElementById('modalBox').className = `bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full ${maxW} max-h-[90vh] flex flex-col overflow-hidden animate-fade`; document.getElementById('modalTitle').textContent = title; document.getElementById('modalBody').innerHTML = html; const bd = document.getElementById('modalBackdrop'); bd.classList.remove('hidden'); bd.classList.add('flex'); },
+      closeModal() { const iframe = document.getElementById('previewDocIframe'); if (iframe) iframe.src = ''; const bd = document.getElementById('modalBackdrop'); bd.classList.add('hidden'); bd.classList.remove('flex'); },
+      openConfirmModal(title, msg, onOk) { this.openModal(title, `<p class="text-sm mb-5">${this.escapeHtml(msg)}</p><div class="flex justify-end gap-2"><button id="cNo" class="px-4 py-2 rounded-xl border text-xs font-semibold">Hủy</button><button id="cYes" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold">Xác nhận</button></div>`, 'max-w-md'); document.getElementById('cNo').addEventListener('click', () => this.closeModal()); document.getElementById('cYes').addEventListener('click', () => { this.closeModal(); onOk(); }); },
+
+      openUnitModal(id, presetParent) {
+        const u = id ? this.getUnitById(id) : null, par = u ? u.parentUnitId : (presetParent || ''), opts = this.state.units.filter(x => x.id !== id).map(x => `<option value="${this.escapeHtml(x.id)}" ${par === x.id ? 'selected' : ''}>${this.escapeHtml(x.name)}</option>`).join('');
+        this.openModal(u ? 'Cập nhật Đơn vị' : 'Thêm Đơn vị mới', `<form id="unitForm" class="space-y-3 text-sm"><div><label class="block text-xs font-semibold mb-1">Tên đơn vị *</label><input name="name" required value="${this.escapeHtml(u?.name || '')}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-xs font-semibold mb-1">Phân nhóm</label><select name="groupType" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"><option value="CHU_DAU_TU" ${u?.groupType === 'CHU_DAU_TU' ? 'selected' : ''}>Chủ đầu tư</option><option value="NHA_THAU_CHINH" ${u?.groupType === 'NHA_THAU_CHINH' ? 'selected' : ''}>Nhà thầu chính</option><option value="NHA_THAU_PHU" ${u?.groupType === 'NHA_THAU_PHU' ? 'selected' : ''}>Nhà thầu phụ</option><option value="TO_DOI" ${!u || u.groupType === 'TO_DOI' ? 'selected' : ''}>Tổ đội</option></select></div><div><label class="block text-xs font-semibold mb-1">Trực thuộc</label><select name="parentUnitId" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"><option value="">— Cấp cao nhất —</option>${opts}</select></div><div><label class="block text-xs font-semibold mb-1">Đầu mối</label><input name="contactName" value="${this.escapeHtml(u?.contactName || '')}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">SĐT</label><input name="phone" value="${this.escapeHtml(u?.phone || '')}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">Quân số KH *</label><input name="planHeadcount" type="number" min="0" required value="${u ? u.planHeadcount : 15}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">Trạng thái</label><select name="status" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"><option ${!u || u.status === 'Đang hoạt động' ? 'selected' : ''}>Đang hoạt động</option><option ${u?.status === 'Tạm dừng' ? 'selected' : ''}>Tạm dừng</option></select></div></div><div><label class="block text-xs font-semibold mb-1">Phạm vi</label><input name="scope" value="${this.escapeHtml(u?.scope || '')}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div class="flex justify-end gap-2 pt-2"><button type="button" id="uCancel" class="px-4 py-2 rounded-xl border text-xs font-semibold">Hủy</button><button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold">Lưu</button></div></form>`);
+        document.getElementById('uCancel').addEventListener('click', () => this.closeModal());
+        document.getElementById('unitForm').addEventListener('submit', e => { e.preventDefault(); const fd = new FormData(e.target), rec = { id: u ? u.id : this.uid('u'), name: String(fd.get('name')).trim(), groupType: fd.get('groupType'), parentUnitId: fd.get('parentUnitId'), contactName: String(fd.get('contactName')).trim(), phone: String(fd.get('phone')).trim(), scope: String(fd.get('scope')).trim(), planHeadcount: Math.max(0, Number(fd.get('planHeadcount')) || 0), status: fd.get('status') }; if (u) this.state.units[this.state.units.findIndex(x => x.id === u.id)] = rec; else this.state.units.push(rec); this.saveState(); this.closeModal(); this.renderAll(); this.showToast('Đã lưu đơn vị!'); });
+      },
+      confirmDeleteUnit(id) { const u = this.getUnitById(id); if (!u) return; this.openConfirmModal('Xóa đơn vị?', `Xác nhận xóa "${u.name}"?`, () => { this.state.units = this.state.units.filter(x => x.id !== id); this.saveState(); this.renderAll(); this.showToast('Đã xóa đơn vị.'); }); },
+
+      openPersonnelModal(id, presetUid) {
+        const p = id ? this.state.personnel.find(x => x.id === id) : null, selU = p ? p.unitId : (presetUid || this.state.units[0]?.id || ''), opts = this.state.units.map(u => `<option value="${this.escapeHtml(u.id)}" ${selU === u.id ? 'selected' : ''}>${this.escapeHtml(u.name)}</option>`).join('');
+        this.openModal(p ? 'Cập nhật Nhân sự' : 'Thêm Nhân sự mới', `<form id="pForm" class="space-y-3 text-sm"><div class="grid grid-cols-2 gap-3"><div><label class="block text-xs font-semibold mb-1">Họ tên *</label><input name="fullName" required value="${this.escapeHtml(p?.fullName || '')}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">Nhóm *</label><select name="groupType" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"><option value="CHU_DAU_TU" ${p?.groupType === 'CHU_DAU_TU' ? 'selected' : ''}>Chủ đầu tư</option><option value="NHA_THAU_CHINH" ${p?.groupType === 'NHA_THAU_CHINH' ? 'selected' : ''}>Nhà thầu chính</option><option value="NHA_THAU_PHU" ${p?.groupType === 'NHA_THAU_PHU' ? 'selected' : ''}>Nhà thầu phụ</option><option value="TO_DOI" ${p?.groupType === 'TO_DOI' ? 'selected' : ''}>Tổ đội</option><option value="CONG_NHAN" ${!p || p.groupType === 'CONG_NHAN' ? 'selected' : ''}>Công nhân</option></select></div><div><label class="block text-xs font-semibold mb-1">Đơn vị *</label><select name="unitId" required class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800">${opts}</select></div><div><label class="block text-xs font-semibold mb-1">Chức vụ</label><input name="position" value="${this.escapeHtml(p?.position || '')}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">CCCD</label><input name="idCard" value="${this.escapeHtml(p?.idCard || '')}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">SĐT</label><input name="phone" value="${this.escapeHtml(p?.phone || '')}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">Hạn thẻ ATLĐ</label><input name="safetyCardExpiry" type="date" value="${this.escapeHtml(p?.safetyCardExpiry || '')}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">Trạng thái</label><select name="status" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"><option ${!p || p.status === 'Đang làm việc' ? 'selected' : ''}>Đang làm việc</option><option ${p?.status === 'Tạm nghỉ' ? 'selected' : ''}>Tạm nghỉ</option></select></div></div><div><label class="block text-xs font-semibold mb-1">Link hồ sơ / Thẻ ATLĐ</label><input name="docUrl" type="url" value="${this.escapeHtml(p?.docUrl || '')}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">Ghi chú</label><input name="note" value="${this.escapeHtml(p?.note || '')}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div class="flex justify-end gap-2 pt-2"><button type="button" id="pCancel" class="px-4 py-2 rounded-xl border text-xs font-semibold">Hủy</button><button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">Lưu</button></div></form>`);
+        document.getElementById('pCancel').addEventListener('click', () => this.closeModal());
+        document.getElementById('pForm').addEventListener('submit', e => { e.preventDefault(); const fd = new FormData(e.target), rec = { id: p ? p.id : this.uid('p'), fullName: String(fd.get('fullName')).trim(), unitId: fd.get('unitId'), groupType: fd.get('groupType'), position: String(fd.get('position')).trim(), phone: String(fd.get('phone')).trim(), idCard: String(fd.get('idCard')).trim(), safetyCardExpiry: fd.get('safetyCardExpiry'), status: fd.get('status'), docUrl: String(fd.get('docUrl')).trim(), note: String(fd.get('note')).trim() }; if (p) this.state.personnel[this.state.personnel.findIndex(x => x.id === p.id)] = rec; else this.state.personnel.push(rec); this.saveState(); this.closeModal(); this.renderAll(); this.showToast('Đã lưu nhân sự!'); });
+      },
+      openPersonnelDetailModal(id) {
+        const p = this.state.personnel.find(x => x.id === id); if (!p) return;
+        const d = this.daysUntil(p.safetyCardExpiry), sTxt = d === null ? 'Chưa cập nhật' : d < 0 ? `Quá hạn ${Math.abs(d)} ngày` : `Còn ${d} ngày (${this.formatDateVN(p.safetyCardExpiry)})`;
+        this.openModal('Hồ sơ Nhân sự & Thẻ ATLĐ', `<div class="space-y-3 text-xs"><div class="text-base font-bold">${this.escapeHtml(p.fullName)} <span class="text-xs font-normal text-slate-500">— ${this.escapeHtml(p.position)}</span></div><div class="grid grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60"><div><span class="text-slate-400 block">Đơn vị</span><b>${this.escapeHtml(this.getUnitById(p.unitId)?.name || '—')}</b></div><div><span class="text-slate-400 block">Trạng thái</span><b>${this.escapeHtml(p.status)}</b></div><div><span class="text-slate-400 block">CCCD</span><b class="font-mono">${this.escapeHtml(p.idCard || '—')}</b></div><div><span class="text-slate-400 block">SĐT</span><b>${this.escapeHtml(p.phone || '—')}</b></div><div class="col-span-2"><span class="text-slate-400 block">Thẻ ATLĐ</span><b class="${d !== null && d <= 30 ? 'text-rose-600' : 'text-emerald-600'}">${sTxt}</b></div></div><div class="flex justify-between items-center">${p.docUrl ? `<button id="previewFromDetailBtn" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold">Xem trước hồ sơ (Iframe)</button>` : '<span class="text-slate-400">Chưa gắn link.</span>'}<button id="editDetBtn" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">Sửa</button></div></div>`, 'max-w-md');
+        const pBtn = document.getElementById('previewFromDetailBtn'); if (pBtn) pBtn.addEventListener('click', () => this.openFilePreviewModal(p.fullName, p.docUrl));
+        document.getElementById('editDetBtn').addEventListener('click', () => this.openPersonnelModal(p.id, ''));
+      },
+      confirmDeletePersonnel(id) { const p = this.state.personnel.find(x => x.id === id); if (!p) return; this.openConfirmModal('Xóa nhân sự?', `Xóa hồ sơ "${p.fullName}"?`, () => { this.state.personnel = this.state.personnel.filter(x => x.id !== id); this.saveState(); this.renderAll(); this.showToast('Đã xóa nhân sự.'); }); },
+
+      openEvalModal(id) {
+        const ev = id ? this.state.evaluations.find(x => x.id === id) : null, m = this.formatDateISO(new Date()).slice(0, 7), defP = `Tháng ${m.slice(5, 7)}/${m.slice(0, 4)}`, opts = this.state.units.map(u => `<option value="${this.escapeHtml(u.id)}" ${ev?.unitId === u.id ? 'selected' : ''}>${this.escapeHtml(u.name)}</option>`).join('');
+        this.openModal(ev ? 'Sửa Đánh giá' : 'Chấm điểm Đánh giá', `<form id="eForm" class="space-y-3 text-sm"><div class="grid grid-cols-2 gap-3"><div><label class="block text-xs font-semibold mb-1">Đơn vị *</label><select name="unitId" required class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800">${opts}</select></div><div><label class="block text-xs font-semibold mb-1">Kỳ *</label><input name="period" required value="${this.escapeHtml(ev?.period || defP)}" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">Quân số (30%)</label><input name="scoreAttendance" type="number" step="0.1" min="0" max="10" required value="${ev ? ev.scoreAttendance : 8}" class="ev-inp w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">Tiến độ (30%)</label><input name="scoreProgress" type="number" step="0.1" min="0" max="10" required value="${ev ? ev.scoreProgress : 8}" class="ev-inp w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">HSE (25%)</label><input name="scoreSafety" type="number" step="0.1" min="0" max="10" required value="${ev ? ev.scoreSafety : 8}" class="ev-inp w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div><div><label class="block text-xs font-semibold mb-1">Chất lượng (15%)</label><input name="scoreQuality" type="number" step="0.1" min="0" max="10" required value="${ev ? ev.scoreQuality : 8}" class="ev-inp w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800"/></div></div><div id="evPrev" class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 flex justify-between text-xs font-semibold"></div><div><label class="block text-xs font-semibold mb-1">Nhận xét</label><textarea name="comment" rows="2" class="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800">${this.escapeHtml(ev?.comment || '')}</textarea></div><div class="flex justify-end gap-2"><button type="button" id="eCancel" class="px-4 py-2 rounded-xl border text-xs font-semibold">Hủy</button><button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold">Lưu</button></div></form>`);
+        const upd = () => { const f = document.getElementById('eForm'), c = this.calcEvalScore(f.scoreAttendance.value, f.scoreProgress.value, f.scoreSafety.value, f.scoreQuality.value); document.getElementById('evPrev').innerHTML = `<span>Tổng điểm: <b class="text-blue-600">${this.formatDecimal(c.totalScore)}</b></span><span class="px-2 py-0.5 rounded-full ${this.getRatingBadge(c.rating)}">Loại ${c.rating}</span>`; };
+        document.querySelectorAll('.ev-inp').forEach(i => i.addEventListener('input', upd)); upd();
+        document.getElementById('eCancel').addEventListener('click', () => this.closeModal());
+        document.getElementById('eForm').addEventListener('submit', e => { e.preventDefault(); const fd = new FormData(e.target), a = Number(fd.get('scoreAttendance')) || 0, p = Number(fd.get('scoreProgress')) || 0, s = Number(fd.get('scoreSafety')) || 0, q = Number(fd.get('scoreQuality')) || 0, rec = { id: ev ? ev.id : this.uid('e'), period: String(fd.get('period')).trim(), unitId: fd.get('unitId'), scoreAttendance: a, scoreProgress: p, scoreSafety: s, scoreQuality: q, ...this.calcEvalScore(a, p, s, q), comment: String(fd.get('comment')).trim() }; if (ev) this.state.evaluations[this.state.evaluations.findIndex(x => x.id === ev.id)] = rec; else this.state.evaluations.push(rec); this.saveState(); this.closeModal(); this.renderAll(); this.showToast('Đã lưu đánh giá!'); });
+      },
+      confirmDeleteEval(id) { this.openConfirmModal('Xóa đánh giá?', 'Xác nhận xóa bản đánh giá này?', () => { this.state.evaluations = this.state.evaluations.filter(x => x.id !== id); this.saveState(); this.renderAll(); this.showToast('Đã xóa đánh giá.'); }); },
+
+      exportJson() { try { const blob = new Blob([JSON.stringify(this.state, null, 2)], { type: 'application/json' }), url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = `manpower-pro-backup-${this.formatDateISO(new Date())}.json`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); this.showToast('Đã tải file sao lưu .JSON!'); } catch (e) { console.error(e); this.showToast('Lỗi xuất JSON.', 'error'); } },
+      handleImportJson(ev) {
+        const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return;
+        const r = new FileReader();
+        r.onload = e => { try { const p = JSON.parse(e.target.result); if (!p || !Array.isArray(p.units)) throw new Error('Invalid'); this.openConfirmModal('Ghi đè từ JSON?', `Ghi đè ${p.units.length} đơn vị, ${(p.personnel || []).length} nhân sự?`, () => { this.state = { settings: p.settings || {}, units: p.units, personnel: p.personnel || [], dailyLogs: p.dailyLogs || [], evaluations: p.evaluations || [] }; this.saveState(); this.renderHeaderMeta(); this.renderAll(); this.showToast('Đã khôi phục từ JSON!'); }); } catch (err) { console.error(err); this.showToast('File JSON không hợp lệ.', 'error'); } };
+        r.readAsText(f);
+      }
+    };
+    document.addEventListener('DOMContentLoaded', () => App.init());
+  </script>
+</body>
+</html>
